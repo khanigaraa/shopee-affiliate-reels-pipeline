@@ -28,6 +28,11 @@ if (!header.includes("brand")) {
   console.log(`+ kolom "brand" ditambahkan di tab ${config.google.sheetTab}`);
   ({ header, rows } = await readQueue());
 }
+if (!header.includes("cek_link")) {
+  await insertQueueColumn(header, "cek_link", "link_affiliate");
+  console.log(`+ kolom "cek_link" ditambahkan di tab ${config.google.sheetTab}`);
+  ({ header, rows } = await readQueue());
+}
 
 // ---- Katalog ----
 let catalog = await readCatalog();
@@ -153,22 +158,42 @@ for (const c of report) {
 await updateTabRows(config.google.catalogTab, catHeader, catUpdates.filter((u) => Object.keys(u.fields).length));
 catalog = await readCatalog();
 
+/** Penanda per baris antrian: link apa yang akan dipakai saat posting */
+function linkStatus(r, c) {
+  if (!r.produk) return "⏳ isi nama produk";
+  if (r.link_affiliate && r.link_affiliate === c?.link_affiliate) return "✅ sama dengan link di tab Produk";
+  if (r.link_affiliate) return "🔗 link khusus baris ini (beda dengan tab Produk)";
+  if (!c) return "⏳ jalankan npm run katalog";
+  if (!c.link_affiliate) return "⏳ isi link di tab Produk";
+  const v = c.validasi ?? "";
+  if (v.startsWith("❌")) return "❌ link di tab Produk bermasalah, tidak akan diposting";
+  if (v.startsWith("⚠")) return "⚠ dari katalog, cek tab Produk";
+  return "✅ dari katalog";
+}
+
 // ---- Samakan brand di antrian (yang belum terposting) dengan katalog ----
 const updates = [];
 for (const r of rows) {
-  if (["terposting", "proses"].includes(r.status.toLowerCase())) continue;
+  if (["terposting", "proses"].includes(r.status.toLowerCase())) {
+    if (r.cek_link) updates.push({ rowNumber: r._rowNumber, fields: { cek_link: "" } });
+    continue;
+  }
   const c = catalog.map.get(productKey(r.produk));
-  if (c?.brand && r.brand !== c.brand) updates.push({ rowNumber: r._rowNumber, fields: { brand: c.brand } });
+  const fields = {};
+  if (c?.brand && r.brand !== c.brand) fields.brand = c.brand;
+  const cek = r.video ? linkStatus(r, c) : "";
+  if (cek !== r.cek_link) fields.cek_link = cek;
+  if (Object.keys(fields).length) updates.push({ rowNumber: r._rowNumber, fields });
 }
 await updateRows(header, updates);
-if (updates.length) console.log(`+ brand diperbarui di ${updates.length} baris antrian`);
+if (updates.length) console.log(`+ brand / cek_link diperbarui di ${updates.length} baris antrian`);
 
 // ---- Laporan ----
 const open = rows.filter((r) => r.video && !["terposting", "proses"].includes(r.status.toLowerCase()));
 const waiting = (c) => open.filter((r) => productKey(r.produk) === productKey(c.produk) && !r.link_affiliate).length;
 console.log(`\nKatalog: ${report.length} produk, ${brands.length} brand dikenal.\n`);
 for (const c of report) {
-  const n = waiting(c);
+  const n = c.link_affiliate ? 0 : waiting(c);
   console.log(`${c.produk}${c.brand ? ` [${c.brand}]` : ""}${n ? ` (${n} video menunggu)` : ""}\n    ${c._text}`);
 }
 const tanpaProduk = open.filter((r) => !r.produk).length;

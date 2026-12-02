@@ -20,6 +20,7 @@ Google Sheet (antrian) → download video dari Drive → caption + tagar (Claude
 | `video` | Link video Google Drive (klik kanan video → Bagikan → Salin link) |
 | `produk` | Nama produk (harus sama persis dengan nama di tab **Produk**, huruf besar/kecil bebas) |
 | `brand` | Diisi otomatis dari tab **Produk** oleh `npm run katalog` |
+| `cek_link` | Diisi otomatis oleh `npm run katalog`: link mana yang akan dipakai saat posting. ✅ dari katalog / ✅ sama dengan tab Produk / 🔗 link khusus (beda dengan tab Produk) / ⏳ link atau nama produk belum diisi / ❌ link bermasalah, tidak akan diposting |
 | `keunggulan` | 1–2 kalimat kelebihan produk (bahan untuk caption) |
 | `link_affiliate` | **Biasanya kosongkan**, karena link diambil dari tab **Produk**. Isi hanya kalau video ini perlu link khusus. Setelah terposting, kolom ini diisi otomatis dengan link yang dipakai |
 | `caption` | **Kosongkan** → dibuat otomatis oleh Claude. Kalau diisi, isi kamu yang dipakai |

@@ -52,6 +52,7 @@ flowchart LR
 | `video` | sync | Google Drive link |
 | `produk`, `keunggulan` | you / AI | Product name and highlights |
 | `brand` | katalog | Brand, copied from the product catalog |
+| `cek_link` | katalog | Which link will be used at post time (catalog / row override / missing / broken) |
 | `link_affiliate` | catalog / you | Optional per-video override. Empty = taken from the **Produk** catalog tab; filled with the link actually used after posting |
 | `caption` | you / Claude | Caption + hashtags |
 | `jadwal` | sync | Scheduled time `YYYY-MM-DD HH:mm` |
