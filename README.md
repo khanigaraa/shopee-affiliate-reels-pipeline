@@ -56,7 +56,7 @@ flowchart LR
 | `link_affiliate` | catalog / you | Optional per-video override. Empty = taken from the **Produk** catalog tab; filled with the link actually used after posting |
 | `caption` | you / Claude | Caption + hashtags |
 | `jadwal` | sync | Scheduled time `YYYY-MM-DD HH:mm` |
-| `status` | poster | `''`/`siap` → `proses` → `terposting` / `gagal` |
+| `status` | poster / katalog | `belum lengkap (…what is missing)` ⇄ `siap` → `proses` → `terposting` / `gagal`; `jeda` = manual pause |
 | `post_url`, `catatan` | poster | Reel link, notes and errors |
 | `transkrip` | transkrip | Timestamped transcript |
 | `views` … `stat_update` | statistik | Performance metrics |

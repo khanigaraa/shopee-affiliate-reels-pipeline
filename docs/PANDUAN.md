@@ -25,11 +25,22 @@ Google Sheet (antrian) → download video dari Drive → caption + tagar (Claude
 | `link_affiliate` | **Biasanya kosongkan**, karena link diambil dari tab **Produk**. Isi hanya kalau video ini perlu link khusus. Setelah terposting, kolom ini diisi otomatis dengan link yang dipakai |
 | `caption` | **Kosongkan** → dibuat otomatis oleh Claude. Kalau diisi, isi kamu yang dipakai |
 | `jadwal` | Kapan diposting, misalnya `2026-12-03 19:30`. Kosong = secepatnya |
-| `status` | `siap` = antre diposting. Script mengubahnya jadi `proses` / `terposting` / `gagal` |
+| `status` | Diisi otomatis, tidak pernah kosong (lihat tabel di bawah) |
 | `post_url` | Diisi otomatis: link Reels |
 | `catatan` | Diisi otomatis: waktu posting atau pesan error |
 
-Kalau statusnya `gagal`, baca kolom `catatan`, perbaiki masalahnya, lalu ubah lagi menjadi `siap`.
+Arti kolom `status`:
+
+| Status | Arti | Siapa yang mengisi |
+|---|---|---|
+| `belum lengkap (produk, link, caption)` | Data belum lengkap. Isi di dalam kurung adalah data yang masih kurang | Otomatis |
+| `siap` | Data lengkap, video akan diposting saat jadwal tiba | Otomatis |
+| `jeda` | Video ditahan: tidak diposting dan tidak dijadwal ulang | **Kamu** (ketik manual). Hapus atau ganti dengan `siap` untuk melanjutkan |
+| `proses` | Sedang di-upload | Otomatis |
+| `terposting` | Sudah tayang, link-nya ada di `post_url` | Otomatis |
+| `gagal` | Gagal diposting, alasannya di kolom `catatan` | Otomatis |
+
+Status `belum lengkap` dan `siap` diperbarui setiap 15 menit oleh task posting, dan juga setiap kali `npm run katalog` dijalankan. Kalau statusnya `gagal`, baca kolom `catatan`, perbaiki masalahnya, lalu ubah lagi menjadi `siap`.
 
 ### Isi Sheet otomatis dari Drive
 

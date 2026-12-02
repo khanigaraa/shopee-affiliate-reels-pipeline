@@ -15,6 +15,7 @@ import {
   readTab, createTab, addTabColumns, updateTabRows, appendTab,
 } from "./google.js";
 import { buildBrandList, validateProduct, resolveLink } from "./validate.js";
+import { isOpenStatus, readiness, canMakeCaption } from "./status.js";
 
 requireConfig([["SHEET_ID", config.google.sheetId]]);
 const CEK_LINK = process.argv.includes("--cek-link");
@@ -183,10 +184,17 @@ for (const r of rows) {
   if (c?.brand && r.brand !== c.brand) fields.brand = c.brand;
   const cek = r.video ? linkStatus(r, c) : "";
   if (cek !== r.cek_link) fields.cek_link = cek;
+  if (r.video && isOpenStatus(r.status)) {
+    const st = readiness(
+      { ...r, link_affiliate: r.link_affiliate || c?.link_affiliate || "" },
+      { blocked: c?.validasi?.startsWith("❌") ? c.validasi : "", canMakeCaption: canMakeCaption() },
+    );
+    if (st !== r.status) fields.status = st;
+  }
   if (Object.keys(fields).length) updates.push({ rowNumber: r._rowNumber, fields });
 }
 await updateRows(header, updates);
-if (updates.length) console.log(`+ brand / cek_link diperbarui di ${updates.length} baris antrian`);
+if (updates.length) console.log(`+ brand / cek_link / status diperbarui di ${updates.length} baris antrian`);
 
 // ---- Laporan ----
 const open = rows.filter((r) => r.video && !["terposting", "proses"].includes(r.status.toLowerCase()));

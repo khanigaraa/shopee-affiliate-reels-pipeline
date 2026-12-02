@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { config, requireConfig } from "./config.js";
-import { readQueue, updateRow, downloadVideo, readCatalog, productKey } from "./google.js";
+import { readQueue, updateRow, updateRows, downloadVideo, readCatalog, productKey } from "./google.js";
+import { isOpenStatus, readiness, canMakeCaption, SIAP } from "./status.js";
 import { generateCaption } from "./caption.js";
 import { publishVideo, commentOnVideo } from "./facebook.js";
 
@@ -123,16 +124,14 @@ async function main() {
     if (!row.brand && c.brand) row.brand = c.brand;
   }
 
+  // Perbarui kolom status: "siap" kalau data lengkap, "belum lengkap (...)" kalau ada yang kurang
+  const statusUpdates = [];
   const due = [];
   for (const row of rows) {
-    const status = row.status.toLowerCase();
-    if (!row.video) continue;
-    if (status && status !== "siap") continue;
-    if (!row.produk || !row.link_affiliate) continue; // data produk belum diisi, tunggu
-    if (row._blocked) {
-      log(`Baris ${row._rowNumber}: dilewati, katalog produk "${row.produk}" bermasalah (${row._blocked})`);
-      continue;
-    }
+    if (!row.video || !isOpenStatus(row.status)) continue;
+    const st = readiness(row, { blocked: row._blocked, canMakeCaption: canMakeCaption() });
+    if (st !== row.status) statusUpdates.push({ rowNumber: row._rowNumber, fields: { status: st } });
+    if (st !== SIAP) continue;
     const jadwal = parseJadwal(row.jadwal);
     if (jadwal === undefined) {
       log(`Baris ${row._rowNumber}: format jadwal "${row.jadwal}" tidak dikenali, dilewati`);
@@ -140,6 +139,11 @@ async function main() {
     }
     if (jadwal && jadwal > now) continue;
     due.push(row);
+  }
+
+  if (statusUpdates.length && !DRY_RUN) {
+    await updateRows(header, statusUpdates);
+    log(`Status diperbarui di ${statusUpdates.length} baris`);
   }
 
   if (!due.length) {

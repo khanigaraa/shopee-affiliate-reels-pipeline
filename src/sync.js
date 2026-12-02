@@ -10,6 +10,7 @@
 // terposting di tanggal itu ikut disusun ulang supaya jaraknya tetap rata.
 import { config, requireConfig } from "./config.js";
 import { readQueue, appendRows, clearRow, updateRows, listFolder, extractDriveId } from "./google.js";
+import { isOpenStatus, readiness, canMakeCaption } from "./status.js";
 
 const INCLUDE_PAST = process.argv.includes("--semua");
 const RESCHEDULE = process.argv.includes("--atur-ulang");
@@ -94,7 +95,7 @@ async function main() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const todayKey = dateKey(today);
-  const isOpen = (r) => ["", "siap", "cadangan"].includes(r.status.toLowerCase());
+  const isOpen = (r) => isOpenStatus(r.status);
 
   // Video baru dari Drive
   const known = new Set();
@@ -120,6 +121,7 @@ async function main() {
       const secs = Math.round((v.videoMediaMetadata?.durationMillis ?? 0) / 1000);
       list.push({
         video: `https://drive.google.com/file/d/${v.id}/view`,
+        status: readiness({}, { canMakeCaption: canMakeCaption() }),
         catatan: `Folder ${folderName}${secs ? `, ${secs} detik` : ""}${secs > 90 ? " — LEBIH DARI 90 DETIK, tidak bisa jadi Reels" : ""}`,
       });
     }
@@ -155,7 +157,7 @@ async function main() {
         rowNumber: r._rowNumber,
         fields: {
           jadwal: `${key} ${times[i]}`,
-          status: r.status.toLowerCase() === "cadangan" ? "" : r.status,
+          status: ["", "cadangan"].includes(r.status.toLowerCase()) ? readiness(r, { canMakeCaption: canMakeCaption() }) : r.status,
           catatan: cleanNote(r.catatan),
         },
       });
