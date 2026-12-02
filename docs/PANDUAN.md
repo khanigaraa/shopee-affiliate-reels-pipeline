@@ -1,0 +1,191 @@
+# Panduan Auto-Posting Video Affiliate Shopee ke Halaman Facebook
+
+Alur kerja:
+
+```
+Google Sheet (antrian) → download video dari Drive → caption + tagar (Claude)
+   → posting Reels ke Halaman FB → link Shopee di komentar pertama → status di Sheet diperbarui
+```
+
+---
+
+## Langkah 1 — Siapkan Google Sheet
+
+1. Buat Google Sheet baru, misalnya "Antrian Affiliate FB".
+2. Ganti nama tab di bawah menjadi **Antrian**.
+3. Isi baris 1 dengan judul kolom berikut (bisa import dari `template-sheet.csv`):
+
+| Kolom | Isi |
+|---|---|
+| `video` | Link video Google Drive (klik kanan video → Bagikan → Salin link) |
+| `produk` | Nama produk |
+| `keunggulan` | 1–2 kalimat kelebihan produk (bahan untuk caption) |
+| `link_affiliate` | Link affiliate Shopee kamu |
+| `caption` | **Kosongkan** → dibuat otomatis oleh Claude. Kalau diisi, isi kamu yang dipakai |
+| `jadwal` | Kapan diposting, misalnya `2026-12-03 19:30`. Kosong = secepatnya |
+| `status` | `siap` = antre diposting. Script mengubahnya jadi `proses` / `terposting` / `gagal` |
+| `post_url` | Diisi otomatis: link Reels |
+| `catatan` | Diisi otomatis: waktu posting atau pesan error |
+
+Kalau statusnya `gagal`, baca kolom `catatan`, perbaiki masalahnya, lalu ubah lagi menjadi `siap`.
+
+### Isi Sheet otomatis dari Drive
+
+Video di Drive disusun per tanggal (`1 Des`, `2 Des`, ...). Jalankan perintah ini:
+
+```powershell
+npm run sync
+```
+
+Perintah ini memasukkan setiap video baru (dari folder hari ini dan seterusnya) ke Sheet. Link video dan jadwal terisi otomatis.
+
+**Jadwal padat di jam ramai.** Semua video dalam satu folder dijadwalkan di tanggal folder itu, dibagi rata di dalam rentang `JAM_RAMAI` di `.env` (default `06:00-08:30, 11:00-13:30, 18:00-22:30`). Tidak ada video yang dicadangkan. Contohnya, 15 video dalam sehari akan berjarak sekitar 35–40 menit.
+
+- Untuk hari ini, jam yang sudah lewat tidak dipakai.
+- Kalau ada video baru masuk ke tanggal yang sudah punya jadwal, jadwal video lain yang belum terposting di tanggal itu ikut disusun ulang supaya jaraknya tetap rata.
+- Kalau `JAM_RAMAI` diubah, susun ulang semua jadwal dengan perintah ini:
+  ```powershell
+  npm run sync -- --atur-ulang
+  ```
+  Perintah ini menimpa jadwal yang kamu ubah manual.
+
+Setelah sync, kamu tinggal mengisi **produk**, **keunggulan**, dan **link_affiliate**. Video yang datanya belum lengkap tidak akan diposting. Perintah ini aman dijalankan berulang kali, karena video yang sudah ada di Sheet tidak akan ditambahkan dua kali.
+
+### Transkrip suara video (opsional)
+
+```powershell
+npm run transkrip
+```
+
+Perintah ini mengubah suara setiap video menjadi teks dengan **Whisper** yang berjalan di laptop sendiri (gratis, tanpa API key), lalu menyimpannya ke kolom `transkrip`, satu kalimat per baris dengan penanda detik (`[0:03] ...`). Transkrip ini dipakai untuk mengenali produk dan menulis caption dari kata-kata asli di video.
+
+- Saat pertama kali dijalankan, perintah ini mengunduh model Whisper (~240 MB) ke folder `models/`.
+- Proses sekitar 10–15 detik per video.
+- Untuk baris tertentu saja: `npm run transkrip -- --baris=3-9`
+
+---
+
+## Langkah 2 — Akses Google (Service Account)
+
+1. Buka https://console.cloud.google.com, lalu buat **project baru** (misalnya "fb-affiliate").
+2. Masuk ke menu **APIs & Services → Library**, lalu aktifkan **Google Drive API** dan **Google Sheets API**.
+3. Masuk ke **IAM & Admin → Service Accounts → Create Service Account**. Beri nama bebas, lalu klik Done.
+4. Klik service account tersebut, buka **Keys → Add Key → Create new key → JSON**. File akan terunduh.
+5. Pindahkan file itu ke folder proyek: `credentials/google-service-account.json`.
+6. Salin **email service account** (formatnya `xxx@xxx.iam.gserviceaccount.com`), lalu:
+   - **Bagikan Google Sheet** ke email itu sebagai **Editor**
+   - **Bagikan folder video di Drive** ke email itu sebagai **Viewer**
+
+---
+
+## Langkah 3 — Akses Halaman Facebook (Page Token)
+
+1. Buka https://developers.facebook.com, lalu klik **My Apps → Create App**.
+   - Pilih use case yang berkaitan dengan **mengelola Halaman** (misalnya "Manage everything on your Page"), atau tipe **Business**.
+   - Aplikasi cukup dalam **mode Development**, karena hanya dipakai untuk Halamanmu sendiri.
+2. Buka **Tools → Graph API Explorer**:
+   - Pilih app yang baru dibuat di kanan atas.
+   - Di "User or Page", pilih **Get User Access Token**.
+   - Tambahkan izin ini: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`, `read_insights`. Setiap izin juga harus berstatus **Ready for testing** di **Use cases → Customize**. Kalau muncul error *Invalid Scopes*, tambahkan izin yang disebut di error itu (misalnya `pages_read_user_content`) di halaman Use cases.
+   - Klik **Generate Access Token**, pilih **Opt in to current Pages only**, lalu centang Halamanmu.
+   - Di browser Brave, matikan Shields untuk `developers.facebook.com` kalau popup login tidak muncul.
+3. Buat token jangka panjang:
+   - Buka https://developers.facebook.com/tools/debug/accesstoken, tempel token tadi, klik **Debug**, lalu klik **Extend Access Token** di bagian bawah. Salin token barunya.
+   - Jalankan `npm run token`, lalu tempel token itu. Page ID dan Page Token akan otomatis disimpan ke `.env`.
+   - Page token yang didapat dari user token jangka panjang **tidak kedaluwarsa**, kecuali kamu mengganti password FB atau mencabut izin app.
+
+> ⚠️ Token ini sama seperti kunci Halamanmu. Simpan hanya di file `.env` dan jangan dibagikan ke siapa pun.
+
+---
+
+## Langkah 4 — Isi file `.env`
+
+Salin `.env.example` menjadi `.env`, lalu isi:
+
+- `FB_PAGE_ID`, `FB_PAGE_TOKEN`: terisi otomatis oleh `npm run token` di langkah 3
+- `SHEET_ID`: bagian panjang di URL Sheet (`docs.google.com/spreadsheets/d/`**`INI`**`/edit`)
+- `DRIVE_FOLDER_ID`: bagian akhir URL folder video di Drive (`drive.google.com/drive/folders/`**`INI`**)
+- `ANTHROPIC_API_KEY`: opsional, untuk caption otomatis. Kunci dibuat di https://console.anthropic.com
+
+---
+
+## Langkah 5 — Uji
+
+```powershell
+npm run cek
+```
+Semua baris harus ✅.
+
+```powershell
+npm run dry-run
+```
+Perintah ini mengunduh video dan membuat caption **tanpa memposting**. Cek caption yang dibuat di kolom `caption` Sheet.
+
+```powershell
+npm start
+```
+Perintah ini memposting sungguhan. Satu kali jalan memposting maksimal `MAX_POST_PER_RUN` video (default 1).
+
+---
+
+## Syarat video Reels
+
+- Format **MP4**, vertikal **9:16** (disarankan 1080×1920)
+- Durasi **3–90 detik**
+- Untuk video yang lebih panjang atau horizontal, ganti `FB_POST_TYPE=video` di `.env`
+
+---
+
+## Jadwal otomatis (Windows Task Scheduler)
+
+Pasang dua jadwal sekaligus (posting setiap 15 menit + statistik 2x sehari):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-tasks.ps1
+```
+
+Untuk menghapusnya, tambahkan `-Uninstall` di akhir perintah.
+
+Task **"Affiliate FB Poster"** menjalankan script setiap 15 menit tanpa memunculkan jendela, lewat `run-hidden.vbs`. Setiap kali jalan, script memposting maksimal 1 video yang jadwalnya sudah tiba dan datanya lengkap.
+
+- PC harus **menyala dan login**. Kalau PC mati atau sleep, video yang terlewat akan diposting satu per satu setelah PC menyala lagi.
+- Untuk menghentikan sementara:
+  ```powershell
+  Disable-ScheduledTask -TaskName "Affiliate FB Poster"
+  ```
+- Untuk menyalakan lagi:
+  ```powershell
+  Enable-ScheduledTask -TaskName "Affiliate FB Poster"
+  ```
+- Untuk menjalankan sekarang juga:
+  ```powershell
+  Start-ScheduledTask -TaskName "Affiliate FB Poster"
+  ```
+
+## Statistik Reels
+
+Jalankan perintah ini:
+
+```powershell
+npm run statistik
+```
+
+Perintah ini mengisi kolom `views`, `replay`, `rata_tonton_detik`, `retensi_%`, `reaksi`, `komentar` (tidak termasuk komentar link dari Halaman sendiri), `share`, dan `follower_baru` untuk setiap Reels yang sudah terposting. Task **"Affiliate FB Statistik"** menjalankannya otomatis setiap hari pukul 12:00 dan 23:30.
+
+Data views dan retensi membutuhkan izin `read_insights` di token Halaman.
+
+Cara membaca datanya:
+- **retensi_%** = rata-rata durasi tonton dibagi durasi video. Di atas 50% bagus, di atas 70% sangat bagus. Angka ini paling menunjukkan kuatnya hook.
+- **share** dan **komentar** tinggi berarti Facebook akan menyebarkan Reels itu lebih luas.
+- Cocokkan dengan penjualan per **Sub ID** di dashboard Shopee Affiliate untuk tahu video mana yang benar-benar menghasilkan uang.
+
+## Rutinitas harian
+
+1. Upload video ke folder tanggal di Drive (misalnya `11 Des`).
+2. Jalankan `npm run sync` untuk memasukkan video baru ke Sheet.
+3. Isi kolom **produk**, **keunggulan**, **link_affiliate**, dan caption (atau minta Claude).
+4. Selesai. Task Scheduler yang memposting sesuai jadwal.
+
+## Log
+
+Setiap kali script jalan, catatannya tersimpan di folder `logs/` (satu file per hari).

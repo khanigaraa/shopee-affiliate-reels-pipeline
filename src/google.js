@@ -1,0 +1,191 @@
+import fs from "node:fs";
+import path from "node:path";
+import { pipeline } from "node:stream/promises";
+import { google } from "googleapis";
+import { config } from "./config.js";
+
+// Kolom yang dipakai di Sheet (baris 1 = judul kolom, urutan bebas)
+export const COLUMNS = [
+  "video",
+  "produk",
+  "keunggulan",
+  "link_affiliate",
+  "caption",
+  "jadwal",
+  "status",
+  "post_url",
+  "catatan",
+];
+
+let authClient;
+function auth() {
+  if (!authClient) {
+    const key = JSON.parse(fs.readFileSync(config.google.credentialsFile, "utf8"));
+    authClient = new google.auth.JWT({
+      email: key.client_email,
+      key: key.private_key,
+      scopes: [
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/drive.readonly",
+      ],
+    });
+  }
+  return authClient;
+}
+
+const sheets = () => google.sheets({ version: "v4", auth: auth() });
+const drive = () => google.drive({ version: "v3", auth: auth() });
+
+function colLetter(index) {
+  let s = "";
+  let n = index + 1;
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+/** Baca semua baris di tab antrian. Mengembalikan { header, rows } */
+export async function readQueue() {
+  const res = await sheets().spreadsheets.values.get({
+    spreadsheetId: config.google.sheetId,
+    range: `'${config.google.sheetTab}'`,
+  });
+  const values = res.data.values ?? [];
+  if (!values.length) throw new Error(`Tab "${config.google.sheetTab}" kosong. Baris 1 harus berisi judul kolom.`);
+
+  const header = values[0].map((h) => String(h).trim().toLowerCase());
+  const missing = COLUMNS.filter((c) => !header.includes(c));
+  if (missing.length) {
+    throw new Error(`Kolom berikut belum ada di baris 1 Sheet: ${missing.join(", ")}`);
+  }
+
+  const rows = values.slice(1).map((cells, i) => {
+    const row = { _rowNumber: i + 2 };
+    header.forEach((name, idx) => (row[name] = String(cells[idx] ?? "").trim()));
+    return row;
+  });
+  return { header, rows };
+}
+
+/** Update beberapa kolom di satu baris */
+export async function updateRow(header, rowNumber, fields) {
+  const data = Object.entries(fields).map(([name, value]) => {
+    const idx = header.indexOf(name);
+    if (idx < 0) throw new Error(`Kolom "${name}" tidak ditemukan`);
+    return {
+      range: `'${config.google.sheetTab}'!${colLetter(idx)}${rowNumber}`,
+      values: [[value]],
+    };
+  });
+  await sheets().spreadsheets.values.batchUpdate({
+    spreadsheetId: config.google.sheetId,
+    // RAW: teks disimpan apa adanya (caption yang diawali "+" atau "=" tidak dianggap rumus)
+    requestBody: { valueInputOption: "RAW", data },
+  });
+}
+
+/** Update banyak baris sekaligus (satu request). list = [{ rowNumber, fields }] */
+export async function updateRows(header, list) {
+  const data = list.flatMap(({ rowNumber, fields }) =>
+    Object.entries(fields).map(([name, value]) => {
+      const idx = header.indexOf(name);
+      if (idx < 0) throw new Error(`Kolom "${name}" tidak ditemukan`);
+      return { range: `'${config.google.sheetTab}'!${colLetter(idx)}${rowNumber}`, values: [[value]] };
+    }),
+  );
+  if (!data.length) return;
+  await sheets().spreadsheets.values.batchUpdate({
+    spreadsheetId: config.google.sheetId,
+    requestBody: { valueInputOption: "RAW", data },
+  });
+}
+
+/** Tambah baris baru di bawah. rows = array of { kolom: nilai } */
+export async function appendRows(header, rows) {
+  if (!rows.length) return;
+  await sheets().spreadsheets.values.append({
+    spreadsheetId: config.google.sheetId,
+    range: `'${config.google.sheetTab}'!A1`,
+    valueInputOption: "RAW",
+    insertDataOption: "INSERT_ROWS",
+    requestBody: { values: rows.map((r) => header.map((h) => r[h] ?? "")) },
+  });
+}
+
+/** Tambah judul kolom baru di kanan kolom terakhir (baris 1) */
+export async function addColumns(header, names) {
+  if (!names.length) return;
+  const start = header.length;
+  await sheets().spreadsheets.values.update({
+    spreadsheetId: config.google.sheetId,
+    range: `'${config.google.sheetTab}'!${colLetter(start)}1`,
+    valueInputOption: "RAW",
+    requestBody: { values: [names] },
+  });
+}
+
+/** Kosongkan satu baris */
+export async function clearRow(header, rowNumber) {
+  await sheets().spreadsheets.values.clear({
+    spreadsheetId: config.google.sheetId,
+    range: `'${config.google.sheetTab}'!A${rowNumber}:${colLetter(header.length - 1)}${rowNumber}`,
+  });
+}
+
+/** Daftar isi folder Drive (urut dari yang paling lama dibuat) */
+export async function listFolder(folderId) {
+  const files = [];
+  let pageToken;
+  do {
+    const res = await drive().files.list({
+      q: `'${folderId}' in parents and trashed = false`,
+      fields: "nextPageToken, files(id,name,mimeType,createdTime,videoMediaMetadata)",
+      orderBy: "createdTime",
+      pageSize: 1000,
+      pageToken,
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+    files.push(...res.data.files);
+    pageToken = res.data.nextPageToken;
+  } while (pageToken);
+  return files;
+}
+
+/** Ambil ID file dari link Google Drive (atau ID langsung) */
+export function extractDriveId(input) {
+  const s = input.trim();
+  const patterns = [/\/file\/d\/([a-zA-Z0-9_-]+)/, /[?&]id=([a-zA-Z0-9_-]+)/, /^([a-zA-Z0-9_-]{20,})$/];
+  for (const p of patterns) {
+    const m = s.match(p);
+    if (m) return m[1];
+  }
+  throw new Error(`Link Google Drive tidak dikenali: ${input}`);
+}
+
+/** Download video dari Drive ke folder downloads/. Mengembalikan path file. */
+export async function downloadVideo(driveLink) {
+  const fileId = extractDriveId(driveLink);
+  const meta = await drive().files.get({
+    fileId,
+    fields: "name,mimeType,size",
+    supportsAllDrives: true,
+  });
+  if (!meta.data.mimeType?.startsWith("video/")) {
+    throw new Error(`File "${meta.data.name}" bukan video (${meta.data.mimeType})`);
+  }
+
+  fs.mkdirSync(config.downloadDir, { recursive: true });
+  const safeName = meta.data.name.replace(/[<>:"/\\|?*]/g, "_");
+  const dest = path.join(config.downloadDir, `${fileId}_${safeName}`);
+
+  const res = await drive().files.get(
+    { fileId, alt: "media", supportsAllDrives: true },
+    { responseType: "stream" },
+  );
+  await pipeline(res.data, fs.createWriteStream(dest));
+  return { path: dest, name: meta.data.name, size: fs.statSync(dest).size };
+}
