@@ -68,6 +68,27 @@ Perintah ini:
 
 Isi `link_affiliate` (dan `brand`) di tab **Produk**. Semua video dengan nama produk yang sama otomatis memakai link itu saat diposting. Kalau suatu hari link-nya perlu diganti, cukup ubah **satu sel** di tab Produk, dan semua video yang belum terposting ikut memakai link baru.
 
+#### Validasi produk & brand
+
+Setiap kali `npm run katalog` dijalankan, setiap produk di tab Produk divalidasi, lalu hasilnya ditulis di kolom `validasi`:
+
+| Tanda | Arti |
+|---|---|
+| ✅ | Link hidup dan data cocok |
+| ⚠ | Ada yang perlu dicek (brand beda, salah eja, link sama dengan produk lain, nama tidak mirip judul Shopee) |
+| ❌ | Link affiliate tidak bisa dibuka. **Video produk ini tidak akan diposting** sampai link diperbaiki |
+| ⏳ | Link belum diisi |
+
+Yang dicek:
+- **Link**: diikuti sekali untuk mendapatkan ID produk Shopee (kolom `item_id`). Kalau dua produk berbeda punya ID yang sama, kemungkinan link-nya salah tempel. Untuk mengecek ulang semua link, jalankan `npm run katalog -- --cek-link`.
+- **Brand**: dicari berurutan dari (1) judul produk di Shopee (kolom `nama_shopee`), lalu (2) nama toko, **hanya kalau `tipe_toko` = official/mall**, lalu (3) nama produk.
+- **Toko non-official/reseller**: nama tokonya tidak dipakai sebagai brand, karena reseller sering memakai nama sendiri. Brand diambil dari judul produk.
+- **Salah eja / salah dengar transkrip**: tab **Brand** berisi daftar brand beserta `alias` (contoh: brand `Heura`, alias `hiura`). Nama produk yang menulis alias, atau ejaan yang mirip (beda 1–2 huruf), akan ditandai ⚠ dengan saran brand yang benar.
+
+Kolom yang kamu isi sendiri di tab Produk (salin dari dashboard Shopee Affiliate saat membuat link): `nama_shopee` (judul produk), `toko` (nama toko), dan `tipe_toko` (`official`, `mall`, atau `biasa`).
+
+Link atau brand yang kamu isi langsung di tab Antrian otomatis disalin ke tab Produk kalau di katalog masih kosong.
+
 > Link affiliate Shopee (`s.shopee.co.id/...`) **tidak berubah per hari**. Link hanya perlu diganti kalau produknya dihapus atau dinonaktifkan oleh penjual, atau kalau kamu sengaja ingin pindah ke toko lain.
 
 ### Transkrip suara video (opsional)

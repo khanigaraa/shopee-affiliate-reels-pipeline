@@ -60,7 +60,7 @@ flowchart LR
 | `transkrip` | transkrip | Timestamped transcript |
 | `views` … `stat_update` | statistik | Performance metrics |
 
-A second tab, **Produk**, is the product catalog (`produk`, `brand`, `link_affiliate`, `link_shopee`, `catatan`). Each affiliate link is entered once per product and resolved at post time by product name, so changing a link is a one-cell edit.
+A second tab, **Produk**, is the product catalog (`produk`, `brand`, `link_affiliate`, `link_shopee`, `catatan`). Each affiliate link is entered once per product and resolved at post time by product name, so changing a link is a one-cell edit. `npm run katalog` also validates every product: it resolves the short link to a Shopee item ID (dead links block posting, duplicate IDs are flagged), and checks the brand against a **Brand** tab with aliases and fuzzy matching (Levenshtein) to catch transcription misspellings. Shop names count as brand evidence only for official/mall stores, since resellers use their own names.
 
 ## Commands
 

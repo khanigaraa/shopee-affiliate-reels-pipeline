@@ -277,3 +277,75 @@ export async function insertQueueColumn(header, name, after) {
     requestBody: { values: [[name]] },
   });
 }
+
+// ===== Helper umum untuk tab mana pun =====
+
+/** Baca tab sebagai { header, rows } (header huruf kecil). null kalau tab belum ada. */
+export async function readTab(title) {
+  const tabs = await listTabs();
+  if (!tabs.some((t) => t.title === title)) return null;
+  const res = await sheets().spreadsheets.values.get({ spreadsheetId: config.google.sheetId, range: `'${title}'` });
+  const values = res.data.values ?? [];
+  const header = (values[0] ?? []).map((h) => String(h).trim().toLowerCase());
+  const rows = values.slice(1).map((cells, i) => {
+    const row = { _rowNumber: i + 2 };
+    header.forEach((name, idx) => (row[name] = String(cells[idx] ?? "").trim()));
+    return row;
+  });
+  return { header, rows };
+}
+
+/** Buat tab baru dengan baris judul (dan baris awal opsional) */
+export async function createTab(title, columns, initialRows = []) {
+  await sheets().spreadsheets.batchUpdate({
+    spreadsheetId: config.google.sheetId,
+    requestBody: { requests: [{ addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } } }] },
+  });
+  await sheets().spreadsheets.values.update({
+    spreadsheetId: config.google.sheetId,
+    range: `'${title}'!A1`,
+    valueInputOption: "RAW",
+    requestBody: { values: [columns, ...initialRows.map((r) => columns.map((c) => r[c] ?? ""))] },
+  });
+}
+
+/** Tambah judul kolom di kanan kolom terakhir sebuah tab. Mengembalikan header baru. */
+export async function addTabColumns(title, header, names) {
+  const missing = names.filter((n) => !header.includes(n));
+  if (!missing.length) return header;
+  await sheets().spreadsheets.values.update({
+    spreadsheetId: config.google.sheetId,
+    range: `'${title}'!${colLetter(header.length)}1`,
+    valueInputOption: "RAW",
+    requestBody: { values: [missing] },
+  });
+  return [...header, ...missing];
+}
+
+/** Update banyak baris di tab mana pun. list = [{ rowNumber, fields }] */
+export async function updateTabRows(title, header, list) {
+  const data = list.flatMap(({ rowNumber, fields }) =>
+    Object.entries(fields).map(([name, value]) => {
+      const idx = header.indexOf(name);
+      if (idx < 0) throw new Error(`Kolom "${name}" tidak ditemukan di tab ${title}`);
+      return { range: `'${title}'!${colLetter(idx)}${rowNumber}`, values: [[value]] };
+    }),
+  );
+  if (!data.length) return;
+  await sheets().spreadsheets.values.batchUpdate({
+    spreadsheetId: config.google.sheetId,
+    requestBody: { valueInputOption: "RAW", data },
+  });
+}
+
+/** Tambah baris di bawah tab mana pun. rows = array of { kolom: nilai } */
+export async function appendTab(title, header, rows) {
+  if (!rows.length) return;
+  await sheets().spreadsheets.values.append({
+    spreadsheetId: config.google.sheetId,
+    range: `'${title}'!A1`,
+    valueInputOption: "RAW",
+    insertDataOption: "INSERT_ROWS",
+    requestBody: { values: rows.map((r) => header.map((h) => r[h] ?? "")) },
+  });
+}

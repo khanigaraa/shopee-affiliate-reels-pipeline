@@ -118,6 +118,7 @@ async function main() {
   for (const row of rows) {
     const c = catalog?.map.get(productKey(row.produk));
     if (!c) continue;
+    if (c.validasi?.startsWith("❌")) row._blocked = c.validasi;
     if (!row.link_affiliate && c.link_affiliate) row.link_affiliate = c.link_affiliate;
     if (!row.brand && c.brand) row.brand = c.brand;
   }
@@ -128,6 +129,10 @@ async function main() {
     if (!row.video) continue;
     if (status && status !== "siap") continue;
     if (!row.produk || !row.link_affiliate) continue; // data produk belum diisi, tunggu
+    if (row._blocked) {
+      log(`Baris ${row._rowNumber}: dilewati, katalog produk "${row.produk}" bermasalah (${row._blocked})`);
+      continue;
+    }
     const jadwal = parseJadwal(row.jadwal);
     if (jadwal === undefined) {
       log(`Baris ${row._rowNumber}: format jadwal "${row.jadwal}" tidak dikenali, dilewati`);
