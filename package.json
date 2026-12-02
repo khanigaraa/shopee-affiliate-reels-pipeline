@@ -22,7 +22,8 @@
     "sync": "node src/sync.js",
     "token": "node src/token.js",
     "statistik": "node src/stats.js",
-    "transkrip": "node src/transcribe.js"
+    "transkrip": "node src/transcribe.js",
+    "katalog": "node src/catalog.js"
   },
   "engines": {
     "node": ">=22"

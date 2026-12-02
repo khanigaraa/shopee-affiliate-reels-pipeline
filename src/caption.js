@@ -20,11 +20,12 @@ Aturan:
 let client;
 
 /** Buat caption + tagar untuk satu produk */
-export async function generateCaption({ produk, keunggulan }) {
+export async function generateCaption({ produk, brand, keunggulan }) {
   client ??= new Anthropic();
 
   const userText = [
     `Nama produk: ${produk}`,
+    ...(brand ? [`Brand: ${brand}`] : []),
     keunggulan ? `Info/keunggulan produk: ${keunggulan}` : "Info/keunggulan produk: (tidak ada, tulis secara umum dan aman)",
   ].join("\n");
 

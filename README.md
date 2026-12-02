@@ -51,7 +51,8 @@ flowchart LR
 |---|---|---|
 | `video` | sync | Google Drive link |
 | `produk`, `keunggulan` | you / AI | Product name and highlights |
-| `link_affiliate` | you | Shopee affiliate link (use Sub ID for tracking) |
+| `brand` | katalog | Brand, copied from the product catalog |
+| `link_affiliate` | catalog / you | Optional per-video override. Empty = taken from the **Produk** catalog tab; filled with the link actually used after posting |
 | `caption` | you / Claude | Caption + hashtags |
 | `jadwal` | sync | Scheduled time `YYYY-MM-DD HH:mm` |
 | `status` | poster | `''`/`siap` → `proses` → `terposting` / `gagal` |
@@ -59,12 +60,15 @@ flowchart LR
 | `transkrip` | transkrip | Timestamped transcript |
 | `views` … `stat_update` | statistik | Performance metrics |
 
+A second tab, **Produk**, is the product catalog (`produk`, `brand`, `link_affiliate`, `link_shopee`, `catatan`). Each affiliate link is entered once per product and resolved at post time by product name, so changing a link is a one-cell edit.
+
 ## Commands
 
 ```bash
 npm run cek          # check Google, Facebook and Claude connections
 npm run token        # exchange a long-lived user token for a Page token and save it to .env
 npm run sync         # add new Drive videos to the Sheet and schedule them
+npm run katalog      # register products in the Produk tab, fill brands, list missing affiliate links
 npm run transkrip    # transcribe video audio with local Whisper
 npm run dry-run      # download + caption without posting
 npm start            # post due videos (max MAX_POST_PER_RUN per run)

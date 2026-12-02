@@ -18,9 +18,10 @@ Google Sheet (antrian) → download video dari Drive → caption + tagar (Claude
 | Kolom | Isi |
 |---|---|
 | `video` | Link video Google Drive (klik kanan video → Bagikan → Salin link) |
-| `produk` | Nama produk |
+| `produk` | Nama produk (harus sama persis dengan nama di tab **Produk**, huruf besar/kecil bebas) |
+| `brand` | Diisi otomatis dari tab **Produk** oleh `npm run katalog` |
 | `keunggulan` | 1–2 kalimat kelebihan produk (bahan untuk caption) |
-| `link_affiliate` | Link affiliate Shopee kamu |
+| `link_affiliate` | **Biasanya kosongkan**, karena link diambil dari tab **Produk**. Isi hanya kalau video ini perlu link khusus. Setelah terposting, kolom ini diisi otomatis dengan link yang dipakai |
 | `caption` | **Kosongkan** → dibuat otomatis oleh Claude. Kalau diisi, isi kamu yang dipakai |
 | `jadwal` | Kapan diposting, misalnya `2026-12-03 19:30`. Kosong = secepatnya |
 | `status` | `siap` = antre diposting. Script mengubahnya jadi `proses` / `terposting` / `gagal` |
@@ -49,7 +50,25 @@ Perintah ini memasukkan setiap video baru (dari folder hari ini dan seterusnya) 
   ```
   Perintah ini menimpa jadwal yang kamu ubah manual.
 
-Setelah sync, kamu tinggal mengisi **produk**, **keunggulan**, dan **link_affiliate**. Video yang datanya belum lengkap tidak akan diposting. Perintah ini aman dijalankan berulang kali, karena video yang sudah ada di Sheet tidak akan ditambahkan dua kali.
+Setelah sync, kamu tinggal mengisi **produk** dan **keunggulan**, lalu jalankan `npm run katalog` (lihat di bawah). Video yang datanya belum lengkap tidak akan diposting. Perintah ini aman dijalankan berulang kali, karena video yang sudah ada di Sheet tidak akan ditambahkan dua kali.
+
+### Katalog produk & link affiliate (tab Produk)
+
+Link affiliate cukup dibuat **sekali per produk**, bukan per video. Jalankan:
+
+```powershell
+npm run katalog
+```
+
+Perintah ini:
+- membuat tab **Produk** (kolom `produk`, `brand`, `link_affiliate`, `link_shopee`, `catatan`) kalau belum ada,
+- mendaftarkan setiap nama produk baru dari tab Antrian ke tab Produk,
+- mengisi kolom `brand` di Antrian dari tab Produk,
+- menampilkan produk yang link affiliate-nya belum diisi beserta jumlah video yang menunggu.
+
+Isi `link_affiliate` (dan `brand`) di tab **Produk**. Semua video dengan nama produk yang sama otomatis memakai link itu saat diposting. Kalau suatu hari link-nya perlu diganti, cukup ubah **satu sel** di tab Produk, dan semua video yang belum terposting ikut memakai link baru.
+
+> Link affiliate Shopee (`s.shopee.co.id/...`) **tidak berubah per hari**. Link hanya perlu diganti kalau produknya dihapus atau dinonaktifkan oleh penjual, atau kalau kamu sengaja ingin pindah ke toko lain.
 
 ### Transkrip suara video (opsional)
 

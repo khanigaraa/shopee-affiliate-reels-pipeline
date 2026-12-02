@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { config, requireConfig } from "./config.js";
-import { readQueue, updateRow, downloadVideo } from "./google.js";
+import { readQueue, updateRow, downloadVideo, readCatalog, productKey } from "./google.js";
 import { generateCaption } from "./caption.js";
 import { publishVideo, commentOnVideo } from "./facebook.js";
 
@@ -69,16 +69,16 @@ async function processRow(header, row) {
     log(`  upload ke Facebook (${config.fb.postType})...`);
     const { videoId, url } = await publishVideo(video.path, caption);
     log(`  terposting: ${url}`);
-    await updateRow(header, row._rowNumber, {
-      status: "terposting",
-      post_url: url,
-      catatan: `Diposting ${nowStamp()}`,
-    });
+    // Catat link & brand yang benar-benar dipakai, supaya riwayat tetap jelas walau katalog diubah
+    const done = { status: "terposting", post_url: url, catatan: `Diposting ${nowStamp()}`, link_affiliate: row.link_affiliate };
+    if (header.includes("brand") && row.brand) done.brand = row.brand;
+    await updateRow(header, row._rowNumber, done);
 
     // 4. Komentar pertama berisi link
     const comment = config.fb.commentTemplate
       .replaceAll("{link}", row.link_affiliate)
-      .replaceAll("{produk}", row.produk);
+      .replaceAll("{produk}", row.produk)
+      .replaceAll("{brand}", row.brand ?? "");
     try {
       await commentOnVideo(videoId, comment);
       log(`  komentar link affiliate terpasang`);
@@ -108,6 +108,19 @@ async function main() {
   log(DRY_RUN ? "=== Mode uji coba (tidak memposting) ===" : "=== Mulai ===");
   const { header, rows } = await readQueue();
   const now = new Date();
+
+  // Link affiliate per produk dari tab katalog. Kalau kolom link_affiliate di baris
+  // antrian diisi, itu yang dipakai (untuk pengecualian); kalau kosong, ambil dari katalog.
+  const catalog = await readCatalog().catch((err) => {
+    log(`⚠ tab katalog tidak bisa dibaca: ${err.message}`);
+    return null;
+  });
+  for (const row of rows) {
+    const c = catalog?.map.get(productKey(row.produk));
+    if (!c) continue;
+    if (!row.link_affiliate && c.link_affiliate) row.link_affiliate = c.link_affiliate;
+    if (!row.brand && c.brand) row.brand = c.brand;
+  }
 
   const due = [];
   for (const row of rows) {

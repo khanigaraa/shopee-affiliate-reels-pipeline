@@ -16,6 +16,8 @@ export const config = {
     credentialsFile: env("GOOGLE_CREDENTIALS_FILE", "credentials/google-service-account.json"),
     sheetId: env("SHEET_ID"),
     sheetTab: env("SHEET_TAB", "Antrian"),
+    // Tab katalog: satu baris per produk (link affiliate cukup diisi sekali di sini)
+    catalogTab: env("PRODUK_TAB", "Produk"),
     driveFolderId: env("DRIVE_FOLDER_ID"),
   },
   schedule: {

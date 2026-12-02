@@ -189,3 +189,91 @@ export async function downloadVideo(driveLink) {
   await pipeline(res.data, fs.createWriteStream(dest));
   return { path: dest, name: meta.data.name, size: fs.statSync(dest).size };
 }
+
+// ===== Katalog produk (tab "Produk") =====
+
+/** Kunci pencocokan nama produk: huruf kecil, spasi dirapikan */
+export const productKey = (s) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+
+export const CATALOG_COLUMNS = ["produk", "brand", "link_affiliate", "link_shopee", "catatan"];
+
+/** Daftar tab: [{ sheetId, title }] */
+export async function listTabs() {
+  const res = await sheets().spreadsheets.get({
+    spreadsheetId: config.google.sheetId,
+    fields: "sheets.properties(sheetId,title)",
+  });
+  return res.data.sheets.map((s) => s.properties);
+}
+
+/**
+ * Baca tab katalog. Mengembalikan null kalau tab belum ada, atau
+ * { header, rows, map } dengan map: productKey(produk) -> baris katalog
+ */
+export async function readCatalog() {
+  const tab = config.google.catalogTab;
+  const tabs = await listTabs();
+  if (!tabs.some((t) => t.title === tab)) return null;
+  const res = await sheets().spreadsheets.values.get({ spreadsheetId: config.google.sheetId, range: `'${tab}'` });
+  const values = res.data.values ?? [];
+  const header = (values[0] ?? []).map((h) => String(h).trim().toLowerCase());
+  const rows = values.slice(1).map((cells, i) => {
+    const row = { _rowNumber: i + 2 };
+    header.forEach((name, idx) => (row[name] = String(cells[idx] ?? "").trim()));
+    return row;
+  });
+  const map = new Map();
+  for (const r of rows) if (r.produk) map.set(productKey(r.produk), r);
+  return { header, rows, map };
+}
+
+/** Buat tab katalog lengkap dengan judul kolom */
+export async function createCatalogTab() {
+  const tab = config.google.catalogTab;
+  await sheets().spreadsheets.batchUpdate({
+    spreadsheetId: config.google.sheetId,
+    requestBody: { requests: [{ addSheet: { properties: { title: tab, gridProperties: { frozenRowCount: 1 } } } }] },
+  });
+  await sheets().spreadsheets.values.update({
+    spreadsheetId: config.google.sheetId,
+    range: `'${tab}'!A1`,
+    valueInputOption: "RAW",
+    requestBody: { values: [CATALOG_COLUMNS] },
+  });
+}
+
+/** Tambah baris ke tab katalog. rows = array of { kolom: nilai } */
+export async function appendCatalog(header, rows) {
+  if (!rows.length) return;
+  await sheets().spreadsheets.values.append({
+    spreadsheetId: config.google.sheetId,
+    range: `'${config.google.catalogTab}'!A1`,
+    valueInputOption: "RAW",
+    insertDataOption: "INSERT_ROWS",
+    requestBody: { values: rows.map((r) => header.map((h) => r[h] ?? "")) },
+  });
+}
+
+/** Sisipkan kolom baru di tab antrian tepat setelah kolom `after` */
+export async function insertQueueColumn(header, name, after) {
+  const tabs = await listTabs();
+  const tab = tabs.find((t) => t.title === config.google.sheetTab);
+  const at = header.indexOf(after) + 1 || header.length;
+  await sheets().spreadsheets.batchUpdate({
+    spreadsheetId: config.google.sheetId,
+    requestBody: {
+      requests: [{
+        insertDimension: {
+          range: { sheetId: tab.sheetId, dimension: "COLUMNS", startIndex: at, endIndex: at + 1 },
+          inheritFromBefore: true,
+        },
+      }],
+    },
+  });
+  await sheets().spreadsheets.values.update({
+    spreadsheetId: config.google.sheetId,
+    range: `'${config.google.sheetTab}'!${colLetter(at)}1`,
+    valueInputOption: "RAW",
+    requestBody: { values: [[name]] },
+  });
+}
