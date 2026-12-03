@@ -23,7 +23,8 @@
     "token": "node src/token.js",
     "statistik": "node src/stats.js",
     "transkrip": "node src/transcribe.js",
-    "katalog": "node src/catalog.js"
+    "katalog": "node src/catalog.js",
+    "bantuan": "node src/bantuan.js"
   },
   "engines": {
     "node": ">=22"

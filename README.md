@@ -70,6 +70,7 @@ npm run cek          # check Google, Facebook and Claude connections
 npm run token        # exchange a long-lived user token for a Page token and save it to .env
 npm run sync         # add new Drive videos to the Sheet and schedule them
 npm run katalog      # register products in the Produk tab, fill brands, list missing affiliate links
+npm run bantuan      # print the daily workflow and all commands (Indonesian)
 npm run transkrip    # transcribe video audio with local Whisper
 npm run dry-run      # download + caption without posting
 npm start            # post due videos (max MAX_POST_PER_RUN per run)
