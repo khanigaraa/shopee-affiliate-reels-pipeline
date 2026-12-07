@@ -6,6 +6,22 @@ dns.setDefaultResultOrder("ipv4first");
 
 if (fs.existsSync(".env")) process.loadEnvFile(".env");
 
+// Error yang tidak tertangkap: cetak pesannya saja. Objek error Google (gaxios) berisi
+// seluruh request, termasuk token akses, dan tidak boleh tercetak di log (misalnya log GitHub Actions).
+function pesanError(err) {
+  const data = err?.response?.data;
+  const detail = typeof data?.error === "string"
+    ? `${data.error}${data.error_description ? `: ${data.error_description}` : ""}`
+    : data?.error?.message;
+  return [err?.message ?? String(err), detail].filter((x, i, a) => x && a.indexOf(x) === i).join(" | ");
+}
+for (const ev of ["uncaughtException", "unhandledRejection"]) {
+  process.on(ev, (err) => {
+    console.error(`✖ ${pesanError(err)}`);
+    process.exit(1);
+  });
+}
+
 const env = (name, fallback = "") => (process.env[name] ?? fallback).trim();
 
 export const config = {
