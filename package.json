@@ -1,14 +1,14 @@
 {
-  "name": "fb-reels-affiliate-autoposter",
+  "name": "shopee-affiliate-reels-pipeline",
   "version": "1.0.0",
-  "description": "Schedule Google Drive videos as Facebook Reels with AI captions, Shopee affiliate links in the first comment, local Whisper transcripts and performance stats in Google Sheets.",
+  "description": "Plan daily Facebook Reels uploads made from the Shopee app: Google Drive intake, slot scheduling, local Whisper transcripts, affiliate-link validation, upload detection on the Page and Reels stats, all in one Google Sheet.",
   "license": "MIT",
   "keywords": [
-    "facebook-reels",
-    "graph-api",
+    "workflow-automation",
     "google-sheets",
     "google-drive",
-    "automation",
+    "facebook-reels",
+    "graph-api",
     "whisper",
     "affiliate",
     "shopee"
@@ -16,8 +16,6 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "start": "node src/index.js",
-    "dry-run": "node src/index.js --dry-run",
     "cek": "node src/check.js",
     "sync": "node src/sync.js",
     "token": "node src/token.js",
@@ -32,7 +30,6 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.16.0",
     "@huggingface/transformers": "^4.3.2",
     "ffmpeg-static": "^5.3.0",
     "googleapis": "^190.0.0"

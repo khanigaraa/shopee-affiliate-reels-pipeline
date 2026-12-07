@@ -3,8 +3,9 @@
 // tandai barisnya "terposting" + isi post_url. Kamu tidak perlu mengubah status sendiri.
 //
 // Cocok kalau salah satu terpenuhi (Reels harus tayang paling cepat 24 jam sebelum jadwal):
-//   1. caption Reels diawali kalimat pertama caption di Sheet, atau
-//   2. caption Reels berisi link Shopee yang mengarah ke produk yang sama (item_id katalog).
+//   1. caption Reels berisi link Shopee yang mengarah ke produk yang sama (item_id katalog).
+//      Ini cara utama: Shopee tidak membawa caption ke Facebook, deskripsi Reels hanya berisi link produk.
+//   2. (cadangan) caption Reels diawali kalimat pertama caption di Sheet, untuk upload langsung di Facebook.
 import { config } from "./config.js";
 import { updateRows, readCatalog, productKey } from "./google.js";
 import { isOpenStatus, isShopeeUpload } from "./status.js";

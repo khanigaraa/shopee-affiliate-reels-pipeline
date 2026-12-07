@@ -1,4 +1,4 @@
-// Cek semua koneksi: Google Sheet, Facebook, Claude. Tidak memposting apa pun.
+// Cek semua koneksi: Google Sheet, Facebook (dan Claude kalau dipakai). Tidak memposting apa pun.
 import fs from "node:fs";
 import { config } from "./config.js";
 import { readQueue } from "./google.js";
@@ -30,5 +30,3 @@ if (!config.fb.pageId || !config.fb.token) {
   }
 }
 
-if (process.env.ANTHROPIC_API_KEY) ok("API key Claude terisi (caption otomatis aktif)");
-else console.log("ℹ️  API key Claude kosong — kolom caption harus diisi manual");

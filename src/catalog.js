@@ -15,7 +15,7 @@ import {
   readTab, createTab, addTabColumns, updateTabRows, appendTab, setQueueDropdown,
 } from "./google.js";
 import { buildBrandList, validateProduct, resolveLink } from "./validate.js";
-import { isOpenStatus, readiness, canMakeCaption, CARA_UPLOAD } from "./status.js";
+import { isOpenStatus, readiness, canMakeCaption, isShopeeUpload, CARA_UPLOAD } from "./status.js";
 import { splitProducts, resolveRow } from "./products.js";
 import { rapikanSheet } from "./rapikan.js";
 
@@ -225,7 +225,7 @@ for (const r of rows) {
   const brand = multi ? res.brand : c?.brand;
   if (brand && r.brand !== brand) fields.brand = brand;
   let cek = !r.video ? "" : multi ? multiLinkStatus(res) : linkStatus(r, c);
-  if (r.video && r.produk && !r.caption && !canMakeCaption()) cek += " · ⏳ caption kosong";
+  if (r.video && r.produk && !r.caption && (!canMakeCaption() || isShopeeUpload(r))) cek += " · ⏳ caption kosong";
   if (cek !== r.cek_link) fields.cek_link = cek;
   if (r.video && isOpenStatus(r.status)) {
     const st = readiness(

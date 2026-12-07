@@ -1,10 +1,13 @@
-# Panduan Auto-Posting Video Affiliate Shopee ke Halaman Facebook
+# Panduan Pipeline Reels Affiliate Shopee
+
 
 Alur kerja:
 
 ```
-Google Sheet (antrian) → download video dari Drive → caption + tagar (Claude)
-   → posting Reels ke Halaman FB → link Shopee di komentar pertama → status di Sheet diperbarui
+Video di Drive (folder tanggal) → npm run sync → antrian Google Sheet + jadwal 5 slot/hari
+   → transkrip (Whisper) → produk, keunggulan, caption → link affiliate di tab Produk → npm run katalog → "siap"
+   → kamu upload di aplikasi Shopee saat jam slot → Reels muncul di Page → terdeteksi, status "terposting"
+   → statistik Reels masuk ke Sheet 2x sehari
 ```
 
 ---
@@ -18,16 +21,17 @@ Google Sheet (antrian) → download video dari Drive → caption + tagar (Claude
 | Kolom | Isi |
 |---|---|
 | `video` | Link video Google Drive (klik kanan video → Bagikan → Salin link) |
-| `produk` | Nama produk (harus sama persis dengan nama di tab **Produk**, huruf besar/kecil bebas). Satu video berisi beberapa produk? Pisahkan dengan ` + `, misalnya `Jam Tangan Casio A159 + Jam Tangan Casio A168`. Komentar pertama akan berisi satu baris link per produk |
+| `produk` | Nama produk (harus sama persis dengan nama di tab **Produk**, huruf besar/kecil bebas). Satu video berisi beberapa produk? Pisahkan dengan ` + `, misalnya `Jam Tangan Casio A159 + Jam Tangan Casio A168`. Setiap produk dapat link sendiri dari tab Produk |
 | `brand` | Diisi otomatis dari tab **Produk** oleh `npm run katalog` |
-| `cek_link` | Diisi otomatis oleh `npm run katalog`: link mana yang akan dipakai saat posting. ✅ dari katalog / ✅ sama dengan tab Produk / 🔗 link khusus (beda dengan tab Produk) / ⏳ link atau nama produk belum diisi / ❌ link bermasalah, tidak akan diposting |
+| `cek_link` | Diisi otomatis oleh `npm run katalog`: link mana yang dipakai dan apa yang masih kurang. ✅ dari katalog / ✅ sama dengan tab Produk / 🔗 link khusus (beda dengan tab Produk) / ⏳ link atau nama produk belum diisi / ❌ link bermasalah, tidak akan diposting |
 | `keunggulan` | 1–2 kalimat kelebihan produk (bahan untuk caption) |
-| `link_affiliate` | **Biasanya kosongkan**, karena link diambil dari tab **Produk**. Isi hanya kalau video ini perlu link khusus. Setelah terposting, kolom ini diisi otomatis dengan link yang dipakai |
-| `caption` | **Kosongkan** → dibuat otomatis oleh Claude. Kalau diisi, isi kamu yang dipakai |
-| `jadwal` | Kapan diposting, misalnya `2026-12-03 19:30`. Kosong = secepatnya |
+| `link_affiliate` | **Biasanya kosongkan**, karena link diambil dari tab **Produk**. Isi hanya kalau video ini perlu link khusus |
+| `caption` | Caption yang kamu salin saat upload di Shopee: maksimal 150 karakter termasuk tagar. Diisi lewat `/isi-produk` atau manual |
+| `jadwal` | Diisi `npm run sync`: jam slot upload, misalnya `2026-12-08 19:30` |
 | `status` | Diisi otomatis, tidak pernah kosong (lihat tabel di bawah) |
-| `post_url` | Diisi otomatis: link Reels |
-| `catatan` | Diisi otomatis: waktu posting atau pesan error |
+| `cara_upload` | `shopee` (bawaan) atau `otomatis`, lihat di bawah |
+| `post_url` | Diisi otomatis: link Reels setelah terdeteksi di Page |
+| `catatan` | Folder asal, durasi, dan waktu upload terdeteksi |
 
 Kolom `status` dan `cara_upload` punya **dropdown**, jadi kamu tinggal memilih. Setiap baris juga diberi warna supaya mudah dicari, termasuk di HP:
 
@@ -38,7 +42,7 @@ Kolom `status` dan `cara_upload` punya **dropdown**, jadi kamu tinggal memilih. 
 | 🟧 Oranye | Belum lengkap |
 | ⬜ Abu-abu | Jeda |
 | 🟥 Merah | Gagal |
-| Putih | Siap, jadwalnya nanti |
+| Putih | Siap, jadwalnya nanti (atau sudah lewat tapi belum diupload: jalankan `npm run sync`) |
 
 Teks panjang (caption, transkrip) tidak dibungkus, jadi setiap baris tetap rapat. Ketuk sel untuk melihat isi lengkapnya. Tampilan ini dipasang oleh `npm run rapikan`, yang juga jalan otomatis di akhir `npm run katalog`.
 
@@ -47,33 +51,27 @@ Arti kolom `status`:
 | Status | Arti | Siapa yang mengisi |
 |---|---|---|
 | `belum lengkap` | Data belum lengkap. Apa yang kurang tertulis di kolom `cek_link` | Otomatis |
-| `siap` | Data lengkap, video akan diposting saat jadwal tiba | Otomatis |
-| `jeda` | Video ditahan: tidak diposting dan tidak dijadwal ulang | **Kamu** (ketik manual). Hapus atau ganti dengan `siap` untuk melanjutkan |
-| `proses` | Sedang di-upload | Otomatis |
-| `terposting` | Sudah tayang, link-nya ada di `post_url` | Otomatis |
-| `gagal` | Gagal diposting, alasannya di kolom `catatan` | Otomatis |
+| `siap` | Data lengkap, tinggal diupload saat jadwalnya tiba | Otomatis |
+| `jeda` | Video ditahan: tidak dijadwal ulang | **Kamu** (ketik manual). Hapus atau ganti dengan `siap` untuk melanjutkan |
+| `terposting` | Sudah tayang, link-nya ada di `post_url` | Otomatis (terdeteksi di Page) |
+| `proses` / `gagal` | Sedang di-upload / gagal diposting (alasan di `catatan`) | Hanya poster otomatis |
 
 Arti kolom `cara_upload` (dropdown):
 
 | Isi | Arti |
 |---|---|
-| `shopee` | **Isi bawaan.** Kamu upload sendiri dari aplikasi Shopee (akun Shopee yang terhubung ke Page), produk ditandai langsung di video. Poster melewati baris ini |
-| `otomatis` | Diposting poster lewat Graph API, link affiliate di komentar pertama. Task `Affiliate FB Poster` **sedang dimatikan** (sejak 6 Des), jadi baris ini tidak akan terposting sampai task-nya dinyalakan lagi |
+| `shopee` | **Isi bawaan.** Kamu upload sendiri dari aplikasi Shopee (akun Shopee yang terhubung ke Page), produk ditandai langsung di video |
+| `otomatis` | Diposting oleh poster terpisah lewat Graph API (lihat repo `fb-reels-publisher`). Pipeline ini tidak mendeteksi baris `otomatis` |
 
 Cara upload baris `shopee` saat jadwalnya tiba:
 
 1. Buka Sheet di HP, cari baris dengan jadwal hari ini. Buka link di kolom `video` lalu download videonya.
 2. Salin isi kolom `caption`.
 3. Di aplikasi Shopee, upload videonya, tempel caption, dan tandai produknya. Shopee meneruskannya ke Page Facebook.
-4. Selesai. Status `terposting` dan `post_url` terisi sendiri lewat `npm run cek-upload`, yang berjalan otomatis setiap 15 menit (task `Affiliate FB Cek Upload`), saat `npm run statistik`, dan saat `npm run sync`. Reels dikenali dari kalimat pertama caption, atau dari link produk Shopee di caption Reels. Jadi **jangan ubah kalimat pertama caption**. Kalau tetap tidak terdeteksi, ubah status sendiri ke `terposting` dan tempel link `facebook.com/reel/...` di `post_url`.
+4. Selesai. Status `terposting` dan `post_url` terisi sendiri lewat `npm run cek-upload`, yang berjalan otomatis setiap 15 menit (task `Affiliate FB Cek Upload`), saat `npm run statistik`, dan saat `npm run sync`. Shopee tidak membawa caption ke Facebook; deskripsi Reels hanya berisi link produk. Jadi Reels dikenali dari link itu: **produk yang kamu tandai di aplikasi Shopee harus sama dengan link di tab Produk** (varian atau toko lain = ID produk berbeda, tidak terdeteksi). Kalimat pertama caption hanya dipakai sebagai cadangan, kalau video diupload langsung di Facebook. Kalau tetap tidak terdeteksi, ubah status sendiri ke `terposting` dan tempel link `facebook.com/reel/...` di `post_url`.
 
-Menyalakan lagi poster otomatis (kalau nanti dibutuhkan):
 
-```powershell
-Enable-ScheduledTask -TaskName "Affiliate FB Poster"
-```
-
-Status `belum lengkap` dan `siap` diperbarui setiap 15 menit oleh task posting, dan juga setiap kali `npm run katalog` dijalankan. Kalau statusnya `gagal`, baca kolom `catatan`, perbaiki masalahnya, lalu ubah lagi menjadi `siap`.
+Status `belum lengkap` dan `siap` diperbarui setiap kali `npm run katalog` dijalankan. Contoh: setelah kamu tempel link di tab Produk, jalankan `npm run katalog`, baru statusnya berubah jadi `siap`.
 
 ### Isi Sheet otomatis dari Drive
 
@@ -93,7 +91,19 @@ Perintah ini memasukkan setiap video baru (dari folder hari ini dan seterusnya) 
 - `npm run sync` juga mengurutkan baris Sheet berdasarkan jadwal (paling awal di atas), jadi nomor baris bisa bergeser setelah sync. Mengurutkan manual: `node src/rapikan.js --urutkan`.
 - Setiap `npm run sync` menyusun ulang antrian. Video yang slotnya terlewat (belum kamu upload) pindah ke slot kosong berikutnya, dan video sesudahnya ikut bergeser. Jadwal yang kamu ubah manual juga ikut tertimpa.
 
-Setelah sync, kamu tinggal mengisi **produk** dan **keunggulan**, lalu jalankan `npm run katalog` (lihat di bawah). Video yang datanya belum lengkap tidak akan diposting. Perintah ini aman dijalankan berulang kali, karena video yang sudah ada di Sheet tidak akan ditambahkan dua kali.
+#### Urutan antrian saat sync
+
+1. **Video terlewat didahulukan.** Video yang belum kamu upload diurutkan dari jadwal lamanya, jadi dapat slot kosong pertama. Contoh: Papan Tablet (jadwal 7 Des 12:00) tidak terupload → sync besok pagi menaruhnya di 8 Des 07:00.
+2. **Video baru masuk sesuai tanggal folder Drive-nya**, setelah semua video yang sudah terjadwal di tanggal itu. Antrian sesudahnya mundur.
+   - 5 video di folder hari ini ("7 Des") → mengisi semua slot besok (8 Des), antrian lama mundur 1 hari.
+   - 5 video di folder "8 Des" → mengisi slot 9 Des.
+   - 5 video di folder "15 Des" → mengisi slot sekitar 16 Des.
+3. **Produk yang sama tidak dua kali sehari atau berurutan.** Kalau bentrok, video itu ditukar dengan video lain di dekatnya.
+4. **Nomor baris bisa bergeser** setelah sync karena baris diurutkan ulang. Saat menyebut baris, sertakan nama produknya (misalnya "baris 40 Papan Tablet").
+
+⚠ Video baru masih `belum lengkap` (belum ada produk, caption, link). Kalau ditaruh di folder hari ini/besok, segera isi datanya (`/isi-produk` + link di tab Produk), supaya slot besok tidak berisi video yang belum siap. Kalau tidak buru-buru, taruh di folder tanggal yang lebih jauh.
+
+Setelah sync, kamu tinggal mengisi **produk** dan **keunggulan**, lalu jalankan `npm run katalog` (lihat di bawah). Video yang datanya belum lengkap tetap `belum lengkap` sampai produk, link, dan caption terisi. Perintah ini aman dijalankan berulang kali, karena video yang sudah ada di Sheet tidak akan ditambahkan dua kali.
 
 ### Katalog produk & link affiliate (tab Produk)
 
@@ -109,7 +119,7 @@ Perintah ini:
 - mengisi kolom `brand` di Antrian dari tab Produk,
 - menampilkan produk yang link affiliate-nya belum diisi beserta jumlah video yang menunggu.
 
-Isi `link_affiliate` (dan `brand`) di tab **Produk**. Semua video dengan nama produk yang sama otomatis memakai link itu saat diposting. Kalau suatu hari link-nya perlu diganti, cukup ubah **satu sel** di tab Produk, dan semua video yang belum terposting ikut memakai link baru.
+Isi `link_affiliate` (dan `brand`) di tab **Produk**. Semua video dengan nama produk yang sama otomatis memakai link itu. Kalau suatu hari link-nya perlu diganti, cukup ubah **satu sel** di tab Produk, dan semua video yang belum terposting ikut memakai link baru.
 
 #### Validasi produk & brand
 
@@ -119,7 +129,7 @@ Setiap kali `npm run katalog` dijalankan, setiap produk di tab Produk divalidasi
 |---|---|
 | ✅ | Link hidup dan data cocok |
 | ⚠ | Ada yang perlu dicek (brand beda, salah eja, link sama dengan produk lain, nama tidak mirip judul Shopee) |
-| ❌ | Link affiliate tidak bisa dibuka. **Video produk ini tidak akan diposting** sampai link diperbaiki |
+| ❌ | Link affiliate tidak bisa dibuka. **Video produk ini tetap `belum lengkap`** sampai link diperbaiki |
 | ⏳ | Link belum diisi |
 
 Yang dicek:
@@ -188,7 +198,6 @@ Salin `.env.example` menjadi `.env`, lalu isi:
 - `FB_PAGE_ID`, `FB_PAGE_TOKEN`: terisi otomatis oleh `npm run token` di langkah 3
 - `SHEET_ID`: bagian panjang di URL Sheet (`docs.google.com/spreadsheets/d/`**`INI`**`/edit`)
 - `DRIVE_FOLDER_ID`: bagian akhir URL folder video di Drive (`drive.google.com/drive/folders/`**`INI`**)
-- `ANTHROPIC_API_KEY`: opsional, untuk caption otomatis. Kunci dibuat di https://console.anthropic.com
 
 ---
 
@@ -197,31 +206,21 @@ Salin `.env.example` menjadi `.env`, lalu isi:
 ```powershell
 npm run cek
 ```
-Semua baris harus ✅.
+Semua baris harus ✅. Lalu coba `npm run sync` dan `npm run katalog`.
 
-```powershell
-npm run dry-run
-```
-Perintah ini mengunduh video dan membuat caption **tanpa memposting**. Cek caption yang dibuat di kolom `caption` Sheet.
-
-```powershell
-npm start
-```
-Perintah ini memposting sungguhan. Satu kali jalan memposting maksimal `MAX_POST_PER_RUN` video (default 1).
 
 ---
 
 ## Syarat video Reels
 
-- Format **MP4**, vertikal **9:16** (disarankan 1080×1920)
-- Durasi **3–90 detik**
-- Untuk video yang lebih panjang atau horizontal, ganti `FB_POST_TYPE=video` di `.env`
+- Format **MP4** atau **MOV**, vertikal **9:16** (disarankan 1080×1920)
+- Durasi **3–90 detik** (sync memberi tanda di `catatan` kalau lebih dari 90 detik)
 
 ---
 
 ## Jadwal otomatis (Windows Task Scheduler)
 
-Pasang dua jadwal sekaligus (posting setiap 15 menit + statistik 2x sehari):
+Pasang jadwal otomatis (cek upload Shopee setiap 15 menit dan statistik 2x sehari):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-tasks.ps1
@@ -229,21 +228,13 @@ powershell -ExecutionPolicy Bypass -File scripts\install-tasks.ps1
 
 Untuk menghapusnya, tambahkan `-Uninstall` di akhir perintah.
 
-Task **"Affiliate FB Poster"** menjalankan script setiap 15 menit tanpa memunculkan jendela, lewat `run-hidden.vbs`. Setiap kali jalan, script memposting maksimal 1 video yang jadwalnya sudah tiba dan datanya lengkap.
+Semua task berjalan tanpa memunculkan jendela, lewat `run-hidden.vbs`.
 
-- PC harus **menyala dan login**. Kalau PC mati atau sleep, video yang terlewat akan diposting satu per satu setelah PC menyala lagi.
-- Untuk menghentikan sementara:
-  ```powershell
-  Disable-ScheduledTask -TaskName "Affiliate FB Poster"
-  ```
-- Untuk menyalakan lagi:
-  ```powershell
-  Enable-ScheduledTask -TaskName "Affiliate FB Poster"
-  ```
-- Untuk menjalankan sekarang juga:
-  ```powershell
-  Start-ScheduledTask -TaskName "Affiliate FB Poster"
-  ```
+
+- Semua task hanya jalan saat PC **menyala dan login**. Kalau PC mati atau sleep di jam jadwalnya, task tidak hilang, hanya **mundur**: Windows menjalankannya sekali begitu PC menyala lagi.
+  - **Statistik** (12:00 & 23:30): jalan sekali saat PC menyala. Kalau dua jadwal terlewat, tetap sekali saja, dan tidak ada data yang hilang karena semua angka diambil ulang.
+  - **Cek upload Shopee** (tiap 15 menit): video yang kamu upload dari HP saat PC mati baru jadi `terposting` (hijau) setelah PC menyala.
+  - **Sync tidak punya task otomatis.** Slot yang terlewat baru pindah ke slot berikutnya saat kamu menjalankan `npm run sync`.
 
 ## Statistik Reels
 
@@ -253,7 +244,7 @@ Jalankan perintah ini:
 npm run statistik
 ```
 
-Perintah ini mengisi kolom `views`, `replay`, `rata_tonton_detik`, `retensi_%`, `reaksi`, `komentar` (tidak termasuk komentar link dari Halaman sendiri), `share`, dan `follower_baru` untuk setiap Reels yang sudah terposting. Task **"Affiliate FB Statistik"** menjalankannya otomatis setiap hari pukul 12:00 dan 23:30.
+Perintah ini mengisi kolom `views`, `replay`, `rata_tonton_detik`, `retensi_%`, `reaksi`, `komentar` (tidak termasuk komentar dari Halaman sendiri), `share`, dan `follower_baru` untuk setiap Reels yang sudah terposting. Task **"Affiliate FB Statistik"** menjalankannya otomatis setiap hari pukul 12:00 dan 23:30.
 
 Data views dan retensi membutuhkan izin `read_insights` di token Halaman.
 
@@ -265,9 +256,10 @@ Cara membaca datanya:
 ## Rutinitas harian
 
 1. Upload video ke folder tanggal di Drive (misalnya `11 Des`).
-2. Jalankan `npm run sync` untuk memasukkan video baru ke Sheet.
-3. Isi kolom **produk**, **keunggulan**, **link_affiliate**, dan caption (atau minta Claude).
-4. Selesai. Task Scheduler yang memposting sesuai jadwal.
+2. Jalankan `npm run sync` untuk memasukkan video baru ke Sheet dan menggeser slot yang terlewat.
+3. Isi **produk**, **keunggulan**, dan **caption** (atau minta Claude `/isi-produk`), lalu link di tab **Produk**.
+4. Jalankan `npm run katalog` sampai statusnya `siap`.
+5. Saat jam slot: download video, salin caption, upload di aplikasi Shopee. Baris jadi hijau sendiri.
 
 ## Log
 

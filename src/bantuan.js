@@ -10,7 +10,7 @@ const langkah = [
   ["1", "Upload video ke folder tanggal di Google Drive (misalnya \"4 Des\")", null],
   ["2", "Masukkan video baru ke Sheet + jadwal 5 slot/hari", "npm run sync"],
   ["3", "Transkrip suara video (bahan nama produk & caption)", "npm run transkrip -- --baris=10-20"],
-  ["4", "Isi produk, brand, keunggulan, caption di tab Antrian", "(di Google Sheet)"],
+  ["4", "Isi produk, brand, keunggulan & caption: minta Claude \"/isi-produk baris A-B\"", "(atau isi manual di Google Sheet)"],
   ["5", "Isi link affiliate SEKALI per produk di tab Produk", "(di Google Sheet)"],
   ["6", "Cek link & brand, status jadi \"siap\"", "npm run katalog"],
   ["7", "Saat jamnya tiba: download video, salin caption, upload di aplikasi Shopee", "(status jadi terposting otomatis)"],
@@ -32,8 +32,6 @@ const daftar = [
   ["npm run katalog", "Daftarkan produk, isi brand, cek link, perbarui cek_link & status"],
   ["npm run katalog -- --cek-link", "Cek ulang SEMUA link affiliate"],
   ["npm run statistik", "Tarik statistik Reels (otomatis 12:00 & 23:30)"],
-  ["npm run dry-run", "Uji coba poster otomatis tanpa memposting"],
-  ["npm start", "Poster otomatis (sedang DIMATIKAN; hanya untuk baris cara_upload = otomatis)"],
   ["npm run cek", "Cek koneksi Google & Facebook"],
   ["npm run token", "Perbarui token Facebook"],
   ["node scripts/sheet-tool.mjs ringkas", "Ringkasan status antrian per tanggal"],
@@ -51,7 +49,6 @@ console.log(ket(`  gagal = baca kolom catatan, perbaiki, ubah ke "siap"   ·   j
 judul("CARA UPLOAD (kolom cara_upload)");
 console.log(`  shopee   = (bawaan) kamu upload sendiri dari aplikasi Shopee saat jadwalnya tiba:`);
 console.log(ket(`             download video dari link Drive → salin caption → upload di Shopee → tandai produknya`));
-console.log(ket(`             status & post_url terisi sendiri (jangan ubah kalimat pertama caption)`));
+console.log(ket(`             status & post_url terisi sendiri; produk yang ditandai di Shopee harus sama dengan link di tab Produk`));
 console.log(ket(`             slot yang terlewat pindah ke slot berikutnya saat npm run sync`));
-console.log(`  otomatis = diposting poster lewat API (task "Affiliate FB Poster", sedang dimatikan)`);
 console.log();

@@ -1,5 +1,5 @@
 ' Menjalankan script tanpa memunculkan jendela hitam (dipakai Task Scheduler)
-' Argumen opsional: file script, default src\index.js (posting)
+' Argumen: file script yang dijalankan, misalnya src\stats.js
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh = CreateObject("WScript.Shell")
 
@@ -9,6 +9,6 @@ sh.CurrentDirectory = fso.GetParentFolderName(WScript.ScriptFullName)
 node = sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\nodejs\node.exe"
 If Not fso.FileExists(node) Then node = "node"
 
-script = "src\index.js"
 If WScript.Arguments.Count > 0 Then script = WScript.Arguments(0)
+If script = "" Then WScript.Quit 1
 sh.Run """" & node & """ " & script, 0, True

@@ -1,6 +1,6 @@
 // Arti kolom "status" di tab antrian:
 //   belum lengkap        data belum lengkap; apa yang kurang tertulis di kolom cek_link (diisi otomatis)
-//   siap                 data lengkap, akan diposting saat jadwal tiba (diisi otomatis)
+//   siap                 data lengkap, tinggal diupload saat jadwal tiba (shopee: kamu, otomatis: poster) (diisi otomatis)
 //   jeda                 kamu sendiri yang mengisi: video ditahan, tidak diposting & tidak dijadwal ulang
 //   proses               sedang di-upload
 //   terposting           sudah tayang
@@ -29,15 +29,17 @@ export function missingOf(row, { canMakeCaption = false } = {}) {
   const kurang = [];
   if (!row.produk) kurang.push("produk");
   if (!row.link_affiliate) kurang.push("link");
-  if (!row.caption && !canMakeCaption) kurang.push("caption");
+  // Caption buatan Claude hanya untuk poster otomatis. Upload Shopee selalu butuh caption untuk kamu salin.
+  if (!row.caption && !(canMakeCaption && !isShopeeUpload(row))) kurang.push("caption");
   return kurang;
 }
 
 /** Pilihan dropdown kolom status */
 export const STATUS_LIST = [BELUM, SIAP, "proses", "terposting", "jeda", "gagal"];
 
-/** Caption bisa dibuat otomatis kalau ada API key Claude */
-export const canMakeCaption = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+/** Apakah caption boleh kosong karena akan dibuat otomatis (khusus cara_upload = otomatis) */
+let captionAI = () => false;
+export const canMakeCaption = () => captionAI();
 
 // Kolom "cara_upload" di tab antrian:
 //   otomatis  diposting poster ini lewat Graph API (link affiliate di komentar pertama)
