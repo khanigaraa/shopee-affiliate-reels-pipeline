@@ -7,7 +7,8 @@ import { checkPage } from "./facebook.js";
 const ok = (m) => console.log(`✅ ${m}`);
 const bad = (m) => console.log(`❌ ${m}`);
 
-if (!fs.existsSync(".env")) bad("File .env belum ada. Salin .env.example menjadi .env lalu isi.");
+// Di GitHub Actions nilai .env datang dari secrets, jadi file .env tidak wajib ada
+if (!fs.existsSync(".env") && !config.google.sheetId) bad("File .env belum ada. Salin .env.example menjadi .env lalu isi.");
 
 if (!fs.existsSync(config.google.credentialsFile)) {
   bad(`File kredensial Google tidak ditemukan: ${config.google.credentialsFile}`);

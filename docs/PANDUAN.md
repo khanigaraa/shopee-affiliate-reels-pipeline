@@ -218,7 +218,9 @@ Semua baris harus ✅. Lalu coba `npm run sync` dan `npm run katalog`.
 
 ---
 
-## Jadwal otomatis (Windows Task Scheduler)
+## Jadwal otomatis di PC (Windows Task Scheduler)
+
+Alternatif kalau tidak memakai GitHub Actions (lihat bagian berikutnya). Kalau keduanya aktif juga tidak masalah, tugasnya hanya jalan dua kali.
 
 Pasang jadwal otomatis (cek upload Shopee setiap 15 menit dan statistik 2x sehari):
 
@@ -235,6 +237,37 @@ Semua task berjalan tanpa memunculkan jendela, lewat `run-hidden.vbs`.
   - **Statistik** (12:00 & 23:30): jalan sekali saat PC menyala. Kalau dua jadwal terlewat, tetap sekali saja, dan tidak ada data yang hilang karena semua angka diambil ulang.
   - **Cek upload Shopee** (tiap 15 menit): video yang kamu upload dari HP saat PC mati baru jadi `terposting` (hijau) setelah PC menyala.
   - **Sync tidak punya task otomatis.** Slot yang terlewat baru pindah ke slot berikutnya saat kamu menjalankan `npm run sync`.
+
+## Jalan di GitHub Actions (tanpa PC)
+
+Tugas rutin bisa berjalan di server GitHub, jadi PC tidak perlu menyala. File-nya `.github/workflows/otomatis.yml`:
+
+| Tugas | Kapan (WIB) |
+|---|---|
+| `cek-upload` (baris jadi hijau) | setiap 15 menit |
+| `statistik` | 12:00 dan 23:30 |
+| `sync` (video baru, geser slot terlewat, rapikan Drive) | 05:30 |
+| salah satu di atas, atau `katalog` | kapan saja: tab **Actions → Tugas otomatis → Run workflow** (bisa dari browser HP) |
+
+Transkrip tetap dijalankan di PC, karena butuh model Whisper dan ffmpeg.
+
+**Sekali saja: isi secrets.** Di GitHub, buka repo → **Settings → Secrets and variables → Actions → New repository secret**. Buat 5 secret ini. Nilainya disalin dari file `.env` dan file kredensial di PC:
+
+| Nama secret | Isi |
+|---|---|
+| `FB_PAGE_ID` | nilai `FB_PAGE_ID` di `.env` |
+| `FB_PAGE_TOKEN` | nilai `FB_PAGE_TOKEN` di `.env` |
+| `SHEET_ID` | nilai `SHEET_ID` di `.env` |
+| `DRIVE_FOLDER_ID` | nilai `DRIVE_FOLDER_ID` di `.env` |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | **seluruh isi** file `credentials/google-service-account.json` (dari `{` sampai `}`) |
+
+Secrets tersimpan terenkripsi. Orang lain tidak bisa melihatnya walaupun repo public, dan nilainya disensor (`***`) di log.
+
+Catatan:
+- Jadwal GitHub bisa terlambat 5–30 menit saat server sedang ramai. Tidak masalah, karena setiap tugas aman dijalankan ulang.
+- Log Actions di repo public bisa dilihat orang lain. Isinya nama produk dan angka statistik, tanpa token. Untuk menghapus log lebih cepat: **Settings → Actions → General → Artifact and log retention** (minimal 1 hari).
+- GitHub mematikan jadwal otomatis kalau repo tidak ada commit selama 60 hari. GitHub akan mengirim email peringatan; klik **Enable workflow** di tab Actions untuk menyalakannya lagi.
+- Kalau token Facebook diganti (`npm run token`), perbarui juga secret `FB_PAGE_TOKEN`.
 
 ## Statistik Reels
 

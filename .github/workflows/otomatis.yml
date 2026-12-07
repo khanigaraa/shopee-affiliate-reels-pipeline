@@ -1,0 +1,82 @@
+# Menjalankan tugas rutin di GitHub Actions, jadi PC tidak perlu menyala.
+#   cek-upload  setiap 15 menit       tandai video yang sudah diupload via Shopee ("terposting")
+#   statistik   12:00 dan 23:30 WIB   tarik statistik Reels ke Sheet
+#   sync        05:30 WIB             video baru dari Drive + geser slot yang terlewat + rapikan Drive
+# Bisa juga dijalankan manual (termasuk katalog) dari tab Actions -> "Tugas otomatis" -> Run workflow.
+#
+# Secrets yang dibutuhkan (Settings -> Secrets and variables -> Actions):
+#   FB_PAGE_ID, FB_PAGE_TOKEN, SHEET_ID, DRIVE_FOLDER_ID, GOOGLE_SERVICE_ACCOUNT_JSON (isi file JSON service account)
+name: Tugas otomatis
+
+on:
+  schedule:
+    - cron: "*/15 * * * *" # cek-upload
+    - cron: "0 5 * * *" # statistik 12:00 WIB (05:00 UTC)
+    - cron: "30 16 * * *" # statistik 23:30 WIB (16:30 UTC)
+    - cron: "30 22 * * *" # sync 05:30 WIB (22:30 UTC hari sebelumnya)
+  workflow_dispatch:
+    inputs:
+      tugas:
+        description: Tugas yang dijalankan
+        type: choice
+        default: cek-upload
+        options: [cek-upload, statistik, sync, katalog]
+
+# Satu tugas dalam satu waktu, supaya tidak menulis Sheet bersamaan
+concurrency:
+  group: sheet
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  jalan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Asia/Jakarta # jadwal di Sheet memakai jam WIB
+      FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+      FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+      FB_GRAPH_VERSION: v27.0
+      SHEET_ID: ${{ secrets.SHEET_ID }}
+      DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+      GOOGLE_CREDENTIALS_FILE: ${{ github.workspace }}/.kredensial/google.json
+    steps:
+      - name: Pilih tugas
+        id: pilih
+        run: |
+          case "${{ github.event.schedule }}" in
+            "0 5 * * *"|"30 16 * * *") t=statistik ;;
+            "30 22 * * *") t=sync ;;
+            "") t="${{ inputs.tugas }}" ;;
+            *) t=cek-upload ;;
+          esac
+          echo "tugas=$t" >> "$GITHUB_OUTPUT"
+          echo "Tugas: $t"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # --ignore-scripts: ffmpeg & Whisper tidak dipakai di sini (transkrip tetap di PC)
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Siapkan kredensial Google
+        env:
+          GSA: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          mkdir -p .kredensial
+          printf '%s' "$GSA" > .kredensial/google.json
+          node -e 'JSON.parse(require("fs").readFileSync(process.env.GOOGLE_CREDENTIALS_FILE,"utf8"))' \
+            || { echo "::error::Secret GOOGLE_SERVICE_ACCOUNT_JSON kosong atau bukan JSON"; exit 1; }
+
+      - name: Jalankan ${{ steps.pilih.outputs.tugas }}
+        run: npm run ${{ steps.pilih.outputs.tugas }}
+
+      - name: Hapus kredensial
+        if: always()
+        run: rm -rf .kredensial

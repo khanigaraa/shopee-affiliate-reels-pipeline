@@ -13,7 +13,7 @@
 ![Facebook](https://img.shields.io/badge/Facebook-Graph%20API-0866FF?logo=facebook&logoColor=white)
 ![Whisper](https://img.shields.io/badge/Whisper-local%20transcription-FFD21E?logo=huggingface&logoColor=black)
 
-![Scheduler](https://img.shields.io/badge/scheduler-Windows%20Task%20Scheduler-0078D4)
+![GitHub Actions](https://img.shields.io/badge/runs%20on-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)
 ![Status](https://img.shields.io/badge/status-in%20daily%20use-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-yellow)
 
@@ -41,7 +41,7 @@ Built for a real Indonesian creator who publishes 5 videos a day. It replaced a 
 - **Drive housekeeping.** After every sync, videos are renamed to their product name (`Parfum BSP For Him 5.mov`, numbers stay stable when rows move), moved to the folder of their slot date, and posted videos are filed under `Sudah Diupload/<date>`. Videos not in the Sheet are never touched.
 - **Phone-friendly Sheet.** Status and upload-mode dropdowns, row colours (posted, due today, incomplete, paused), compact rows, frozen date/status columns and a collapsed stats group.
 - **Performance tracking.** Plays, replays, average watch time, retention %, reactions, comments, shares and new followers per Reel, written back to the Sheet twice a day.
-- **Runs unattended** on Windows Task Scheduler through a hidden launcher (no console pop-ups). Every job is restart-safe.
+- **Runs in the cloud.** A GitHub Actions workflow runs upload detection every 15 minutes, stats twice a day and the daily sync, so no PC has to stay on. Credentials come from encrypted repository secrets, the runner is pinned to WIB (`TZ=Asia/Jakarta`) and runs are serialised so two jobs never write the Sheet at once. Any job can also be started by hand from the Actions tab. Windows Task Scheduler is supported as a local alternative.
 
 ## How it works
 
@@ -66,7 +66,7 @@ flowchart LR
 | Meta | Facebook Graph API: Page Reels listing, video insights |
 | AI | Whisper (`onnx-community/whisper-small`) via `@huggingface/transformers` |
 | Media | `ffmpeg-static` for audio extraction |
-| Scheduling | Windows Task Scheduler + VBScript hidden launcher |
+| Scheduling | GitHub Actions (cron + manual dispatch); Windows Task Scheduler as a local alternative |
 
 ## Google Sheet columns
 
@@ -101,7 +101,20 @@ npm run bantuan      # print the daily workflow and all commands (Indonesian)
 node scripts/rapikan-drive.mjs   # preview the Drive rename/move plan (--jalankan to apply)
 ```
 
-Install the scheduled tasks (upload detection every 15 minutes, statistics at 12:00 and 23:30):
+## Running on GitHub Actions
+
+[`.github/workflows/otomatis.yml`](.github/workflows/otomatis.yml) runs the recurring jobs without a PC:
+
+| Job | When (WIB) |
+|---|---|
+| `cek-upload` | every 15 minutes |
+| `statistik` | 12:00 and 23:30 |
+| `sync` | 05:30 |
+| any of the above, or `katalog` | on demand: Actions → *Tugas otomatis* → Run workflow |
+
+Add these repository secrets (Settings → Secrets and variables → Actions): `FB_PAGE_ID`, `FB_PAGE_TOKEN`, `SHEET_ID`, `DRIVE_FOLDER_ID` and `GOOGLE_SERVICE_ACCOUNT_JSON` (the whole service-account key file). Transcription stays local because it needs the Whisper model and ffmpeg.
+
+To run the same jobs on a Windows PC instead (detection every 15 minutes, statistics at 12:00 and 23:30):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-tasks.ps1
@@ -138,8 +151,10 @@ src/
   check.js          connection checks
   bantuan.js        built-in help (Indonesian)
   config.js         .env loader
+.github/workflows/
+  otomatis.yml        cloud schedule: detection, stats, sync
 scripts/
-  install-tasks.ps1   registers Windows scheduled tasks
+  install-tasks.ps1   registers Windows scheduled tasks (local alternative)
   rapikan-drive.mjs   preview/apply the Drive tidy-up
   sheet-tool.mjs      read/summarise/write queue rows as JSON
 run-hidden.vbs        launches Node without a console window
@@ -153,7 +168,7 @@ template-sheet.csv    Sheet header template
 - **Official APIs only.** Detection and stats read the creator's own Facebook Page through the Graph API. No scraping, no browser automation on personal accounts.
 - **Paced, not burst.** Fixed slots at least 2 hours apart, because a burst of uploads from a new Page sharply reduced reach.
 - **Local transcription** keeps creator audio private and costs nothing per minute.
-- **Idempotent, restart-safe jobs.** Every command can be re-run; missed slots roll forward instead of piling up.
+- **Idempotent, restart-safe jobs.** Every command can be re-run; missed slots roll forward instead of piling up. That is also what makes the cloud move safe: a delayed or repeated cron run does no harm.
 
 ## Notes
 
