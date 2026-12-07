@@ -1,6 +1,6 @@
 # FB Reels Affiliate Autoposter
 
-Automated pipeline that turns a Google Drive folder of short product-review videos into scheduled **Facebook Reels** with an AI-written caption and a **Shopee affiliate link** in the first comment, then pulls the performance stats back into Google Sheets.
+Automated pipeline that turns a Google Drive folder of short product-review videos into a scheduled **Facebook Reels** queue with product data, captions and **Shopee affiliate links**, then pulls the performance stats back into Google Sheets. Videos are either published by the tool through the Graph API, or uploaded by hand from the Shopee app (native product tag) and detected on the Page automatically.
 
 Built for a real Indonesian affiliate creator who publishes 7–15 videos a day. It replaced a fully manual workflow (download → write caption → upload → paste link) with a queue in Google Sheets.
 
@@ -11,8 +11,10 @@ Built for a real Indonesian affiliate creator who publishes 7–15 videos a day.
 ## Features
 
 - **Drive → Sheet sync.** Scans daily folders (`1 Des`, `2 Des`, ...) and adds every new video to a Google Sheet queue. The sync is idempotent, so it never adds the same video twice.
-- **Peak-hour scheduler.** All videos of a day are spread evenly inside configurable peak windows (default `06:00–08:30, 11:00–13:30, 18:00–22:30` WIB). Slots that have already passed today are skipped.
-- **Reels publishing** through the official Facebook Graph API (resumable upload → publish → wait for processing).
+- **Slot scheduler.** Unposted videos queue into fixed daily slots (default 5/day: `07:00, 12:00, 16:30, 19:30, 21:30` WIB, at least 2 h apart so a new Page is not flagged as spam). Missed slots roll forward, and the same product is never scheduled twice in a row or twice in one day.
+- **Two publishing modes per video (`cara_upload`).** `otomatis`: Reels published through the official Graph API (resumable upload → publish → wait for processing). `shopee` (default): the creator uploads from the Shopee app, and the tool finds the new Reel on the Page (by caption prefix, or by resolving the Shopee link in its description to the catalog item ID) and marks the row posted.
+- **Drive housekeeping.** After every sync, videos are renamed to their product name (`Parfum BSP For Him 5.mov`), moved to the date folder of their current slot, and posted videos are filed under `Sudah Diupload/<date>`. Videos not in the Sheet are never touched.
+- **Phone-friendly Sheet.** Status/upload-mode dropdowns, row colours per status (posted, due today, incomplete, paused, failed), compact rows, frozen date/status columns and a collapsible stats group.
 - **Affiliate link as the first comment**, not in the caption, to avoid the reach penalty on posts with outbound links.
 - **Local speech-to-text.** Whisper runs on-device via Transformers.js + ffmpeg, with no Python and no paid API. It writes a timestamped transcript (`[0:03] ...`) used to identify products and write captions in the creator's own words.
 - **AI captions (optional).** Claude writes a hook-first caption with a CTA and hashtags from the product notes.
@@ -26,7 +28,10 @@ Built for a real Indonesian affiliate creator who publishes 7–15 videos a day.
 flowchart LR
     A[Google Drive<br/>daily video folders] -->|npm run sync| B[(Google Sheet<br/>queue)]
     A -->|npm run transkrip<br/>Whisper, local| B
-    B -->|due + complete rows| C[Poster<br/>every 15 min]
+    B -->|due rows, cara_upload = shopee| S[Creator uploads<br/>from Shopee app]
+    S --> D
+    D -->|npm run cek-upload<br/>every 15 min| B
+    B -->|due rows, cara_upload = otomatis| C[Poster<br/>every 15 min]
     C -->|download| A
     C -->|caption<br/>Claude, optional| C
     C -->|Graph API<br/>video_reels| D[Facebook Page<br/>Reels]
@@ -50,13 +55,14 @@ flowchart LR
 | Column | Filled by | Purpose |
 |---|---|---|
 | `video` | sync | Google Drive link |
-| `produk`, `keunggulan` | you / AI | Product name and highlights |
+| `produk`, `keunggulan` | you / AI | Product name and highlights. Several products in one video: `A + B` (one link line per product in the first comment) |
 | `brand` | katalog | Brand, copied from the product catalog |
 | `cek_link` | katalog | Which link will be used at post time (catalog / row override / missing / broken) |
 | `link_affiliate` | catalog / you | Optional per-video override. Empty = taken from the **Produk** catalog tab; filled with the link actually used after posting |
 | `caption` | you / Claude | Caption + hashtags |
 | `jadwal` | sync | Scheduled time `YYYY-MM-DD HH:mm` |
-| `status` | poster / katalog | `belum lengkap (…what is missing)` ⇄ `siap` → `proses` → `terposting` / `gagal`; `jeda` = manual pause |
+| `cara_upload` | you / sync | `shopee` (default: uploaded by hand from the Shopee app with a native product tag; `cek-upload` finds the Reel on the Page by caption or product link and marks the row posted) or `otomatis` (posted by this tool via the Graph API) |
+| `status` | poster / katalog | `belum lengkap` (what is missing is shown in `cek_link`) ⇄ `siap` → `proses` → `terposting` / `gagal`; `jeda` = manual pause |
 | `post_url`, `catatan` | poster | Reel link, notes and errors |
 | `transkrip` | transkrip | Timestamped transcript |
 | `views` … `stat_update` | statistik | Performance metrics |
@@ -68,16 +74,19 @@ A second tab, **Produk**, is the product catalog (`produk`, `brand`, `link_affil
 ```bash
 npm run cek          # check Google, Facebook and Claude connections
 npm run token        # exchange a long-lived user token for a Page token and save it to .env
-npm run sync         # add new Drive videos to the Sheet and schedule them
+npm run sync         # add new Drive videos, reschedule into daily slots, tidy Drive names/folders
 npm run katalog      # register products in the Produk tab, fill brands, list missing affiliate links
 npm run bantuan      # print the daily workflow and all commands (Indonesian)
 npm run transkrip    # transcribe video audio with local Whisper
 npm run dry-run      # download + caption without posting
 npm start            # post due videos (max MAX_POST_PER_RUN per run)
 npm run statistik    # pull Reels insights into the Sheet
+npm run cek-upload   # mark rows whose video was uploaded from the Shopee app
+npm run rapikan      # dropdowns, row colours, column widths (add -- --susun-kolom to reorder columns)
+node scripts/rapikan-drive.mjs   # preview the Drive rename/move plan (--jalankan to apply)
 ```
 
-Install the scheduled tasks (posting every 15 minutes, statistics at 12:00 and 23:30):
+Install the scheduled tasks (posting every 15 minutes, Shopee-upload detection every 15 minutes, statistics at 12:00 and 23:30; a poster task you disabled stays disabled):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-tasks.ps1
@@ -87,7 +96,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install-tasks.ps1
 
 1. `npm install`
 2. Copy `.env.example` to `.env`.
-3. Create a Google Cloud service account with the Drive and Sheets APIs enabled. Save its key to `credentials/google-service-account.json` and share your Sheet (Editor) and video folder (Viewer) with it.
+3. Create a Google Cloud service account with the Drive and Sheets APIs enabled. Save its key to `credentials/google-service-account.json` and share your Sheet (Editor) and video folder (Editor, so the tool can rename, move and trash files; note that a service account cannot upload new files to a personal Drive because it has no storage quota) with it.
 4. Create a Meta app with the *Manage everything on your Page* use case. Generate a token with `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement` and `read_insights`, extend it, then run `npm run token`.
 5. `npm run cek`, then `npm run sync`, then `npm run dry-run`.
 
@@ -98,7 +107,13 @@ Detailed, screenshot-level steps (in Indonesian) are in [`docs/PANDUAN.md`](docs
 ```
 src/
   index.js        poster: picks due rows, uploads Reels, comments the link
-  sync.js         Drive → Sheet sync + peak-hour scheduler
+  sync.js         Drive → Sheet sync + slot scheduler
+  shopee-upload.js  detects Reels uploaded from the Shopee app
+  cek-upload.js   CLI for the detector above
+  drive-tidy.js   rename + move videos in Drive to match the Sheet
+  rapikan.js      Sheet formatting (dropdowns, colours, column order)
+  catalog.js      product catalog + link/brand validation
+  status.js       status values and readiness rules
   transcribe.js   local Whisper transcription
   caption.js      Claude caption generator
   facebook.js     Graph API client (Reels upload, comments)
@@ -109,6 +124,8 @@ src/
   config.js       .env loader
 scripts/
   install-tasks.ps1   registers Windows scheduled tasks
+  rapikan-drive.mjs   preview/apply the Drive tidy-up
+  sheet-tool.mjs      read/summarise/write queue rows as JSON
 run-hidden.vbs        launches Node without a console window
 template-sheet.csv    Sheet header template
 ```
@@ -118,7 +135,8 @@ template-sheet.csv    Sheet header template
 - **Sheet as the control panel.** Non-technical users can review, edit and reschedule everything without touching code.
 - **Official APIs only.** Posting goes to a Facebook *Page* through the Graph API. There is no browser automation on personal profiles, which would risk the account.
 - **Local transcription** keeps creator audio private and costs nothing per minute.
-- **Idempotent, restart-safe jobs.** Every command can be re-run, and missed slots are picked up when the PC wakes up.
+- **Idempotent, restart-safe jobs.** Every command can be re-run. Missed slots roll forward to the next free slot instead of being posted in a burst, because a burst of uploads from a new Page sharply reduced reach.
+- **Human-in-the-loop upload.** Uploading from the Shopee app attaches a native product tag, which the Graph API cannot do; the tool handles everything around that one manual step.
 
 ## Notes
 

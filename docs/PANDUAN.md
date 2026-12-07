@@ -18,7 +18,7 @@ Google Sheet (antrian) → download video dari Drive → caption + tagar (Claude
 | Kolom | Isi |
 |---|---|
 | `video` | Link video Google Drive (klik kanan video → Bagikan → Salin link) |
-| `produk` | Nama produk (harus sama persis dengan nama di tab **Produk**, huruf besar/kecil bebas) |
+| `produk` | Nama produk (harus sama persis dengan nama di tab **Produk**, huruf besar/kecil bebas). Satu video berisi beberapa produk? Pisahkan dengan ` + `, misalnya `Jam Tangan Casio A159 + Jam Tangan Casio A168`. Komentar pertama akan berisi satu baris link per produk |
 | `brand` | Diisi otomatis dari tab **Produk** oleh `npm run katalog` |
 | `cek_link` | Diisi otomatis oleh `npm run katalog`: link mana yang akan dipakai saat posting. ✅ dari katalog / ✅ sama dengan tab Produk / 🔗 link khusus (beda dengan tab Produk) / ⏳ link atau nama produk belum diisi / ❌ link bermasalah, tidak akan diposting |
 | `keunggulan` | 1–2 kalimat kelebihan produk (bahan untuk caption) |
@@ -29,16 +29,49 @@ Google Sheet (antrian) → download video dari Drive → caption + tagar (Claude
 | `post_url` | Diisi otomatis: link Reels |
 | `catatan` | Diisi otomatis: waktu posting atau pesan error |
 
+Kolom `status` dan `cara_upload` punya **dropdown**, jadi kamu tinggal memilih. Setiap baris juga diberi warna supaya mudah dicari, termasuk di HP:
+
+| Warna | Arti |
+|---|---|
+| 🟩 Hijau | Sudah terposting |
+| 🟨 Kuning, huruf tebal | Jadwalnya **hari ini** dan belum diupload |
+| 🟧 Oranye | Belum lengkap |
+| ⬜ Abu-abu | Jeda |
+| 🟥 Merah | Gagal |
+| Putih | Siap, jadwalnya nanti |
+
+Teks panjang (caption, transkrip) tidak dibungkus, jadi setiap baris tetap rapat. Ketuk sel untuk melihat isi lengkapnya. Tampilan ini dipasang oleh `npm run rapikan`, yang juga jalan otomatis di akhir `npm run katalog`.
+
 Arti kolom `status`:
 
 | Status | Arti | Siapa yang mengisi |
 |---|---|---|
-| `belum lengkap (produk, link, caption)` | Data belum lengkap. Isi di dalam kurung adalah data yang masih kurang | Otomatis |
+| `belum lengkap` | Data belum lengkap. Apa yang kurang tertulis di kolom `cek_link` | Otomatis |
 | `siap` | Data lengkap, video akan diposting saat jadwal tiba | Otomatis |
 | `jeda` | Video ditahan: tidak diposting dan tidak dijadwal ulang | **Kamu** (ketik manual). Hapus atau ganti dengan `siap` untuk melanjutkan |
 | `proses` | Sedang di-upload | Otomatis |
 | `terposting` | Sudah tayang, link-nya ada di `post_url` | Otomatis |
 | `gagal` | Gagal diposting, alasannya di kolom `catatan` | Otomatis |
+
+Arti kolom `cara_upload` (dropdown):
+
+| Isi | Arti |
+|---|---|
+| `shopee` | **Isi bawaan.** Kamu upload sendiri dari aplikasi Shopee (akun Shopee yang terhubung ke Page), produk ditandai langsung di video. Poster melewati baris ini |
+| `otomatis` | Diposting poster lewat Graph API, link affiliate di komentar pertama. Task `Affiliate FB Poster` **sedang dimatikan** (sejak 6 Des), jadi baris ini tidak akan terposting sampai task-nya dinyalakan lagi |
+
+Cara upload baris `shopee` saat jadwalnya tiba:
+
+1. Buka Sheet di HP, cari baris dengan jadwal hari ini. Buka link di kolom `video` lalu download videonya.
+2. Salin isi kolom `caption`.
+3. Di aplikasi Shopee, upload videonya, tempel caption, dan tandai produknya. Shopee meneruskannya ke Page Facebook.
+4. Selesai. Status `terposting` dan `post_url` terisi sendiri lewat `npm run cek-upload`, yang berjalan otomatis setiap 15 menit (task `Affiliate FB Cek Upload`), saat `npm run statistik`, dan saat `npm run sync`. Reels dikenali dari kalimat pertama caption, atau dari link produk Shopee di caption Reels. Jadi **jangan ubah kalimat pertama caption**. Kalau tetap tidak terdeteksi, ubah status sendiri ke `terposting` dan tempel link `facebook.com/reel/...` di `post_url`.
+
+Menyalakan lagi poster otomatis (kalau nanti dibutuhkan):
+
+```powershell
+Enable-ScheduledTask -TaskName "Affiliate FB Poster"
+```
 
 Status `belum lengkap` dan `siap` diperbarui setiap 15 menit oleh task posting, dan juga setiap kali `npm run katalog` dijalankan. Kalau statusnya `gagal`, baca kolom `catatan`, perbaiki masalahnya, lalu ubah lagi menjadi `siap`.
 
@@ -52,15 +85,12 @@ npm run sync
 
 Perintah ini memasukkan setiap video baru (dari folder hari ini dan seterusnya) ke Sheet. Link video dan jadwal terisi otomatis.
 
-**Jadwal padat di jam ramai.** Semua video dalam satu folder dijadwalkan di tanggal folder itu, dibagi rata di dalam rentang `JAM_RAMAI` di `.env` (default `06:00-08:30, 11:00-13:30, 18:00-22:30`). Tidak ada video yang dicadangkan. Contohnya, 15 video dalam sehari akan berjarak sekitar 35–40 menit.
+**Jadwal: 5 slot per hari.** Semua video yang belum terposting antre berurutan dan mengisi slot tetap `SLOT_UPLOAD` di `.env` (default `07:00, 12:00, 16:30, 19:30, 21:30`), satu video per slot. Jarak antarposting minimal 2 jam, supaya Page tidak terlihat spam.
 
-- Untuk hari ini, jam yang sudah lewat tidak dipakai.
-- Kalau ada video baru masuk ke tanggal yang sudah punya jadwal, jadwal video lain yang belum terposting di tanggal itu ikut disusun ulang supaya jaraknya tetap rata.
-- Kalau `JAM_RAMAI` diubah, susun ulang semua jadwal dengan perintah ini:
-  ```powershell
-  npm run sync -- --atur-ulang
-  ```
-  Perintah ini menimpa jadwal yang kamu ubah manual.
+- Untuk hari ini, slot yang sudah lewat tidak dipakai.
+- Dalam satu hari, produk yang sama diusahakan tidak muncul dua kali.
+- Setelah jadwal disusun, `npm run sync` juga merapikan Drive: video diganti nama sesuai produk (`Parfum BSP For Him 5.mov`), dipindah ke folder tanggal jadwalnya, dan video yang sudah terposting dipindah ke `Sudah Diupload/<tanggal posting>`. Video yang tidak ada di Sheet tidak disentuh. Lewati langkah ini dengan `npm run sync -- --tanpa-drive`. Untuk melihat rencananya saja tanpa mengubah apa pun: `node scripts/rapikan-drive.mjs`.
+- Setiap `npm run sync` menyusun ulang antrian. Video yang slotnya terlewat (belum kamu upload) pindah ke slot kosong berikutnya, dan video sesudahnya ikut bergeser. Jadwal yang kamu ubah manual juga ikut tertimpa.
 
 Setelah sync, kamu tinggal mengisi **produk** dan **keunggulan**, lalu jalankan `npm run katalog` (lihat di bawah). Video yang datanya belum lengkap tidak akan diposting. Perintah ini aman dijalankan berulang kali, karena video yang sudah ada di Sheet tidak akan ditambahkan dua kali.
 
@@ -126,7 +156,7 @@ Perintah ini mengubah suara setiap video menjadi teks dengan **Whisper** yang be
 5. Pindahkan file itu ke folder proyek: `credentials/google-service-account.json`.
 6. Salin **email service account** (formatnya `xxx@xxx.iam.gserviceaccount.com`), lalu:
    - **Bagikan Google Sheet** ke email itu sebagai **Editor**
-   - **Bagikan folder video di Drive** ke email itu sebagai **Viewer**
+   - **Bagikan folder video di Drive** ke email itu sebagai **Editor** (supaya sistem bisa mengganti nama, memindahkan, dan menghapus file ke sampah. Mengupload file baru tidak bisa, karena service account tidak punya kuota penyimpanan di Drive pribadi)
 
 ---
 

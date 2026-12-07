@@ -24,7 +24,9 @@
     "statistik": "node src/stats.js",
     "transkrip": "node src/transcribe.js",
     "katalog": "node src/catalog.js",
-    "bantuan": "node src/bantuan.js"
+    "bantuan": "node src/bantuan.js",
+    "cek-upload": "node src/cek-upload.js",
+    "rapikan": "node src/rapikan.js"
   },
   "engines": {
     "node": ">=22"

@@ -1,4 +1,8 @@
 import fs from "node:fs";
+import dns from "node:dns";
+
+// Utamakan IPv4: jaringan ini kadang memberi alamat IPv6 yang tidak bisa dihubungi
+dns.setDefaultResultOrder("ipv4first");
 
 if (fs.existsSync(".env")) process.loadEnvFile(".env");
 
@@ -21,6 +25,17 @@ export const config = {
     driveFolderId: env("DRIVE_FOLDER_ID"),
   },
   schedule: {
+    // Slot upload tetap per hari (WIB). Antrian mengisi slot ini berurutan, 1 video per slot.
+    slots: env("SLOT_UPLOAD", "07:00,12:00,16:30,19:30,21:30")
+      .split(",")
+      .map((t) => {
+        const [h, m] = t.trim().split(/[:.]/).map(Number);
+        return h * 60 + (m || 0);
+      })
+      .filter(Number.isFinite)
+      .sort((a, b) => a - b),
+    // Cara upload untuk video baru: "shopee" (kamu upload dari aplikasi Shopee) atau "otomatis"
+    defaultCaraUpload: env("CARA_UPLOAD_DEFAULT", "shopee").toLowerCase(),
     // Rentang jam ramai (WIB). Semua video sehari dibagi rata di dalam rentang-rentang ini.
     windows: env("JAM_RAMAI", "06:00-08:30,11:00-13:30,18:00-22:30")
       .split(",")

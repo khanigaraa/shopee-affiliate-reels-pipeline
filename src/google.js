@@ -26,7 +26,8 @@ function auth() {
       key: key.private_key,
       scopes: [
         "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive.readonly",
+        // Baca & tulis Drive: service account sudah jadi Editor di folder video
+        "https://www.googleapis.com/auth/drive",
       ],
     });
   }
@@ -34,6 +35,8 @@ function auth() {
 }
 
 const sheets = () => google.sheets({ version: "v4", auth: auth() });
+/** Klien Sheets API mentah, untuk keperluan format (src/rapikan.js) */
+export const sheetsApi = sheets;
 const drive = () => google.drive({ version: "v3", auth: auth() });
 
 function colLetter(index) {
@@ -347,5 +350,28 @@ export async function appendTab(title, header, rows) {
     valueInputOption: "RAW",
     insertDataOption: "INSERT_ROWS",
     requestBody: { values: rows.map((r) => header.map((h) => r[h] ?? "")) },
+  });
+}
+
+/** Pasang dropdown pilihan di satu kolom tab antrian (baris 2 ke bawah). */
+export async function setQueueDropdown(header, name, values) {
+  const tabs = await listTabs();
+  const tab = tabs.find((t) => t.title === config.google.sheetTab);
+  const col = header.indexOf(name);
+  if (col < 0) throw new Error(`Kolom "${name}" tidak ditemukan`);
+  await sheets().spreadsheets.batchUpdate({
+    spreadsheetId: config.google.sheetId,
+    requestBody: {
+      requests: [{
+        setDataValidation: {
+          range: { sheetId: tab.sheetId, startRowIndex: 1, startColumnIndex: col, endColumnIndex: col + 1 },
+          rule: {
+            condition: { type: "ONE_OF_LIST", values: values.map((v) => ({ userEnteredValue: v })) },
+            showCustomUi: true,
+            strict: false,
+          },
+        },
+      }],
+    },
   });
 }

@@ -32,7 +32,7 @@ if (cmd === "baca") {
     brand_dikenal: brands?.rows.filter((r) => r.brand).map((r) => ({ brand: r.brand, alias: r.alias })) ?? [],
     produk_di_katalog: catalog?.rows.filter((c) => c.produk).map((c) => ({ produk: c.produk, brand: c.brand, ada_link: Boolean(c.link_affiliate) })) ?? [],
     baris: list.map((r) => ({
-      baris: r._rowNumber, jadwal: r.jadwal, status: r.status, catatan: r.catatan,
+      baris: r._rowNumber, jadwal: r.jadwal, cara_upload: r.cara_upload, status: r.status, catatan: r.catatan,
       produk: r.produk, brand: r.brand, keunggulan: r.keunggulan, caption: r.caption,
       transkrip: r.transkrip || "(belum ditranskrip)",
     })),

@@ -12,10 +12,12 @@
 import { config, requireConfig } from "./config.js";
 import {
   readQueue, updateRows, readCatalog, createCatalogTab, appendCatalog, insertQueueColumn, productKey, CATALOG_COLUMNS,
-  readTab, createTab, addTabColumns, updateTabRows, appendTab,
+  readTab, createTab, addTabColumns, updateTabRows, appendTab, setQueueDropdown,
 } from "./google.js";
 import { buildBrandList, validateProduct, resolveLink } from "./validate.js";
-import { isOpenStatus, readiness, canMakeCaption } from "./status.js";
+import { isOpenStatus, readiness, canMakeCaption, CARA_UPLOAD } from "./status.js";
+import { splitProducts, resolveRow } from "./products.js";
+import { rapikanSheet } from "./rapikan.js";
 
 requireConfig([["SHEET_ID", config.google.sheetId]]);
 const CEK_LINK = process.argv.includes("--cek-link");
@@ -32,6 +34,32 @@ if (!header.includes("brand")) {
 if (!header.includes("cek_link")) {
   await insertQueueColumn(header, "cek_link", "link_affiliate");
   console.log(`+ kolom "cek_link" ditambahkan di tab ${config.google.sheetTab}`);
+  ({ header, rows } = await readQueue());
+}
+
+// ---- Kolom cara_upload: "otomatis" (poster ini) atau "shopee" (kamu upload manual dari aplikasi Shopee) ----
+if (!header.includes("cara_upload")) {
+  await insertQueueColumn(header, "cara_upload", "jadwal");
+  ({ header, rows } = await readQueue());
+  await setQueueDropdown(header, "cara_upload", CARA_UPLOAD);
+  console.log(`+ kolom "cara_upload" ditambahkan di tab ${config.google.sheetTab} (pilihan: ${CARA_UPLOAD.join(" / ")})`);
+}
+{
+  const kosong = rows.filter((r) => r.video && isOpenStatus(r.status) && !r.cara_upload);
+  if (kosong.length) {
+    await updateRows(header, kosong.map((r) => ({ rowNumber: r._rowNumber, fields: { cara_upload: config.schedule.defaultCaraUpload } })));
+    ({ header, rows } = await readQueue());
+  }
+}
+
+// ---- Link Shopee yang salah masuk ke kolom post_url (baris belum terposting) -> pindahkan ----
+const salahKolom = rows.filter((r) => r.video && isOpenStatus(r.status) && /^https?:\/\/(s\.)?shopee\.co\.id\//.test(r.post_url ?? ""));
+if (salahKolom.length) {
+  await updateRows(header, salahKolom.map((r) => ({
+    rowNumber: r._rowNumber,
+    fields: { post_url: "", ...(r.link_affiliate ? {} : { link_affiliate: r.post_url }) },
+  })));
+  console.log(`+ link Shopee di kolom post_url dipindah ke link_affiliate: baris ${salahKolom.map((r) => r._rowNumber).join(", ")}`);
   ({ header, rows } = await readQueue());
 }
 
@@ -64,9 +92,13 @@ if (!brandTab) {
 // ---- Daftarkan produk baru dari antrian ----
 const baru = new Map();
 for (const r of rows) {
-  const key = productKey(r.produk);
-  if (!key || catalog.map.has(key) || baru.has(key)) continue;
-  baru.set(key, { produk: r.produk, brand: r.brand ?? "", link_affiliate: r.link_affiliate ?? "" });
+  const names = splitProducts(r.produk); // "A + B" = dua produk dalam satu video
+  for (const name of names) {
+    const key = productKey(name);
+    if (!key || catalog.map.has(key) || baru.has(key)) continue;
+    const single = names.length === 1;
+    baru.set(key, { produk: name, brand: single ? r.brand ?? "" : "", link_affiliate: single ? r.link_affiliate ?? "" : "" });
+  }
 }
 if (baru.size) {
   await appendCatalog(catHeader, [...baru.values()]);
@@ -172,6 +204,13 @@ function linkStatus(r, c) {
   return "✅ dari katalog";
 }
 
+/** Penanda untuk video berisi beberapa produk */
+function multiLinkStatus(res) {
+  if (res.blocked) return `❌ link bermasalah (${res.blocked.split(":")[0]}), tidak akan diposting`;
+  if (res.missing.length) return `⏳ isi link di tab Produk: ${res.missing.join(", ")}`;
+  return `✅ ${res.items.length} produk, ${res.items.length} link dari katalog`;
+}
+
 // ---- Samakan brand di antrian (yang belum terposting) dengan katalog ----
 const updates = [];
 for (const r of rows) {
@@ -179,15 +218,19 @@ for (const r of rows) {
     if (r.cek_link) updates.push({ rowNumber: r._rowNumber, fields: { cek_link: "" } });
     continue;
   }
-  const c = catalog.map.get(productKey(r.produk));
   const fields = {};
-  if (c?.brand && r.brand !== c.brand) fields.brand = c.brand;
-  const cek = r.video ? linkStatus(r, c) : "";
+  const multi = splitProducts(r.produk).length > 1;
+  const res = resolveRow(r, catalog);
+  const c = multi ? null : catalog.map.get(productKey(r.produk));
+  const brand = multi ? res.brand : c?.brand;
+  if (brand && r.brand !== brand) fields.brand = brand;
+  let cek = !r.video ? "" : multi ? multiLinkStatus(res) : linkStatus(r, c);
+  if (r.video && r.produk && !r.caption && !canMakeCaption()) cek += " · ⏳ caption kosong";
   if (cek !== r.cek_link) fields.cek_link = cek;
   if (r.video && isOpenStatus(r.status)) {
     const st = readiness(
-      { ...r, link_affiliate: r.link_affiliate || c?.link_affiliate || "" },
-      { blocked: c?.validasi?.startsWith("❌") ? c.validasi : "", canMakeCaption: canMakeCaption() },
+      { ...r, link_affiliate: res.items.length && !res.missing.length ? "ada" : "" },
+      { blocked: res.blocked, canMakeCaption: canMakeCaption() },
     );
     if (st !== r.status) fields.status = st;
   }
@@ -198,7 +241,8 @@ if (updates.length) console.log(`+ brand / cek_link / status diperbarui di ${upd
 
 // ---- Laporan ----
 const open = rows.filter((r) => r.video && !["terposting", "proses"].includes(r.status.toLowerCase()));
-const waiting = (c) => open.filter((r) => productKey(r.produk) === productKey(c.produk) && !r.link_affiliate).length;
+const waiting = (c) =>
+  open.filter((r) => splitProducts(r.produk).some((n) => productKey(n) === productKey(c.produk)) && !r.link_affiliate).length;
 console.log(`\nKatalog: ${report.length} produk, ${brands.length} brand dikenal.\n`);
 for (const c of report) {
   const n = c.link_affiliate ? 0 : waiting(c);
@@ -207,3 +251,6 @@ for (const c of report) {
 const tanpaProduk = open.filter((r) => !r.produk).length;
 if (tanpaProduk) console.log(`\n${tanpaProduk} video di antrian belum diisi nama produknya.`);
 console.log("\nProduk dengan ❌ tidak akan diposting sampai link-nya diperbaiki.");
+
+// ---- Rapikan tampilan antrian (dropdown, warna baris, baris rapat) ----
+await rapikanSheet().catch((err) => console.log(`⚠ tampilan Sheet gagal dirapikan: ${err.message}`));

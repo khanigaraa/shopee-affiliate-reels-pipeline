@@ -13,7 +13,17 @@ async function fbRequest(url, { method = "GET", params = {}, body, headers = {} 
   }
   if (!headers.Authorization) u.searchParams.set("access_token", config.fb.token);
 
-  const res = await fetch(u, { method, body: finalBody, headers });
+  // Jaringan putus sesaat (misalnya PC baru menyala): coba lagi sampai 4x
+  let res;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      res = await fetch(u, { method, body: finalBody, headers });
+      break;
+    } catch (err) {
+      if (attempt >= 4) throw new Error(`koneksi gagal setelah ${attempt}x mencoba: ${err.cause?.code ?? err.message}`);
+      await new Promise((r) => setTimeout(r, attempt * 15_000));
+    }
+  }
   const text = await res.text();
   let data;
   try {
@@ -40,7 +50,18 @@ export async function checkPage() {
 async function postReel(filePath, caption) {
   const pageId = config.fb.pageId;
 
-  // 1. Mulai sesi upload
+  // 1-2. Mulai sesi upload & kirim file. Gagal di sini = video belum tayang, aman dicoba ulang.
+  let videoId;
+  try {
+    videoId = await startAndUpload(pageId, filePath);
+  } catch (err) {
+    err.beforePublish = true;
+    throw err;
+  }
+  return finishReel(pageId, videoId, caption);
+}
+
+async function startAndUpload(pageId, filePath) {
   const start = await fbRequest(graph(`${pageId}/video_reels`), {
     method: "POST",
     params: { upload_phase: "start" },
@@ -59,6 +80,10 @@ async function postReel(filePath, caption) {
     },
   });
 
+  return videoId;
+}
+
+async function finishReel(pageId, videoId, caption) {
   // 3. Publikasikan dengan caption
   await fbRequest(graph(`${pageId}/video_reels`), {
     method: "POST",
@@ -73,7 +98,8 @@ async function postReel(filePath, caption) {
   // 4. Tunggu sampai video selesai diproses (maks ~10 menit)
   for (let i = 0; i < 60; i++) {
     await sleep(10_000);
-    const st = await fbRequest(graph(videoId), { params: { fields: "status" } });
+    // Video sudah dipublikasikan; gangguan jaringan saat mengecek status tidak membatalkan posting
+    const st = await fbRequest(graph(videoId), { params: { fields: "status" } }).catch(() => ({}));
     const s = st.status ?? {};
     if (s.video_status === "error" || s.processing_phase?.status === "error") {
       throw new Error(`Facebook gagal memproses video: ${JSON.stringify(s)}`);

@@ -1,20 +1,22 @@
-// Isi Sheet otomatis dari folder Drive harian ("1 Des", "2 Des", ...).
-// Semua video dalam satu folder dijadwalkan di tanggal folder itu, dibagi rata
-// di dalam rentang jam ramai (JAM_RAMAI). Tidak ada video yang dicadangkan.
+// Isi Sheet otomatis dari folder Drive harian ("1 Des", "2 Des", ...) dan susun jadwal.
+// Semua video yang belum terposting antre berurutan mengisi slot tetap per hari
+// (SLOT_UPLOAD, bawaan 5 slot: 07:00, 12:00, 16:30, 19:30, 21:30), 1 video per slot.
+// Video yang slotnya terlewat (belum diupload) otomatis pindah ke slot kosong berikutnya.
 //
-//   npm run sync                  -> tambah video baru (folder hari ini dan seterusnya)
+//   npm run sync                  -> tambah video baru (folder hari ini dan seterusnya) + susun ulang jadwal
 //   npm run sync -- --semua       -> termasuk folder tanggal yang sudah lewat
-//   npm run sync -- --atur-ulang  -> susun ulang jadwal semua video yang belum terposting
+//   npm run sync -- --tanpa-drive -> jangan rapikan nama & folder video di Drive
 //
-// Catatan: kalau ada video baru di suatu tanggal, jadwal video lain yang belum
-// terposting di tanggal itu ikut disusun ulang supaya jaraknya tetap rata.
+// Setelah jadwal disusun, video di Drive diganti nama sesuai produk dan dipindah ke folder
+// tanggal jadwalnya; video yang sudah terposting ke "Sudah Diupload/<tanggal posting>".
 import { config, requireConfig } from "./config.js";
 import { readQueue, appendRows, clearRow, updateRows, listFolder, extractDriveId } from "./google.js";
 import { isOpenStatus, readiness, canMakeCaption } from "./status.js";
+import { detectShopeeUploads } from "./shopee-upload.js";
+import { tidyDrive } from "./drive-tidy.js";
 
 const INCLUDE_PAST = process.argv.includes("--semua");
-const RESCHEDULE = process.argv.includes("--atur-ulang");
-const WINDOWS = config.schedule.windows;
+const SLOTS = config.schedule.slots;
 
 const BULAN = {
   jan: 0, feb: 1, mar: 2, apr: 3, mei: 4, may: 4, jun: 5, jul: 6,
@@ -44,34 +46,6 @@ function rowDateKey(row) {
   return fd ? dateKey(fd) : null;
 }
 
-/**
- * Buat n jam posting untuk tanggal `key`, dibagi rata di dalam rentang jam ramai.
- * Untuk hari ini, hanya memakai sisa rentang setelah sekarang + 10 menit.
- */
-function spreadTimes(n, key) {
-  if (!n) return [];
-  const now = new Date();
-  const start = key === dateKey(now) ? now.getHours() * 60 + now.getMinutes() + 10 : 0;
-  let wins = WINDOWS.map(([a, b]) => [Math.max(a, start), b]).filter(([a, b]) => b > a);
-  if (!wins.length) {
-    // Semua jam ramai hari ini sudah lewat: bagi rata sampai 23:45
-    const end = Math.max(23 * 60 + 45, start + 15 * n);
-    wins = [[start, end]];
-  }
-  const total = wins.reduce((s, [a, b]) => s + (b - a), 0);
-  return Array.from({ length: n }, (_, i) => {
-    let pos = ((i + 0.5) * total) / n;
-    for (const [a, b] of wins) {
-      if (pos <= b - a) {
-        const t = Math.min(Math.round((a + pos) / 5) * 5, 23 * 60 + 55);
-        return hhmm(t);
-      }
-      pos -= b - a;
-    }
-    return hhmm(wins.at(-1)[1]);
-  });
-}
-
 const cleanNote = (catatan) => catatan.replace(/\s*—\s*CADANGAN.*$/, "");
 
 async function main() {
@@ -79,7 +53,8 @@ async function main() {
     ["SHEET_ID", config.google.sheetId],
     ["DRIVE_FOLDER_ID", config.google.driveFolderId],
   ]);
-  console.log(`Jam ramai: ${WINDOWS.map(([a, b]) => `${hhmm(a)}-${hhmm(b)}`).join(", ")}\n`);
+  console.log(`Slot upload per hari: ${SLOTS.map(hhmm).join(", ")}
+`);
 
   const { header, rows } = await readQueue();
 
@@ -122,58 +97,90 @@ async function main() {
       list.push({
         video: `https://drive.google.com/file/d/${v.id}/view`,
         status: readiness({}, { canMakeCaption: canMakeCaption() }),
+        cara_upload: config.schedule.defaultCaraUpload,
         catatan: `Folder ${folderName}${secs ? `, ${secs} detik` : ""}${secs > 90 ? " — LEBIH DARI 90 DETIK, tidak bisa jadi Reels" : ""}`,
       });
     }
     newByDate.set(key, list);
   }
 
-  // Baris lama yang belum terposting, per tanggal
-  const openByDate = new Map();
-  for (const r of rows) {
-    if (!r.video || !isOpen(r)) continue;
-    const key = rowDateKey(r);
-    if (!key) continue;
-    if (!openByDate.has(key)) openByDate.set(key, []);
-    openByDate.get(key).push(r);
-  }
+  // Tandai dulu video yang sudah kamu upload via Shopee, supaya tidak ikut dijadwal ulang
+  await detectShopeeUploads(header, rows).catch((err) => console.log(`⚠ cek upload Shopee gagal: ${err.message}`));
 
-  // Tanggal yang perlu disusun: semua (kalau --atur-ulang) atau yang mendapat video baru.
-  // Tanggal yang sudah lewat tidak disentuh, kecuali ada video cadangan dari versi lama.
-  const dates = new Set(newByDate.keys());
-  for (const [key, list] of openByDate) {
-    if (key < todayKey) continue;
-    if (RESCHEDULE || list.some((r) => r.status.toLowerCase() === "cadangan")) dates.add(key);
-  }
+  // Antrian: video lama yang belum terposting (urut jadwal lamanya), lalu video baru (urut tanggal folder)
+  const timeOf = (r) => r.jadwal.match(/(\d{1,2})[:.](\d{2})\s*$/)?.slice(1).map((x) => x.padStart(2, "0")).join(":") ?? "99:99";
+  const queue = [
+    ...rows.filter((r) => r.video && isOpen(r)).map((r) => ({ row: r, sort: `${rowDateKey(r) ?? "9999"} ${timeOf(r)} ${pad(r._rowNumber).padStart(6, "0")}` })),
+    ...[...newByDate.entries()].flatMap(([key, list]) => list.map((row, i) => ({ row, fresh: true, sort: `${key} 99:99 9${String(i).padStart(5, "0")}` }))),
+  ].sort((a, b) => a.sort.localeCompare(b.sort));
 
+  // Isi slot tetap (SLOT_UPLOAD) mulai sekarang + 10 menit, 1 video per slot.
+  // Dalam satu hari, produk yang sama diusahakan tidak muncul dua kali, dan tidak pernah
+  // berurutan dengan video sebelumnya, termasuk video terakhir yang sudah terposting (lihat 10 video ke depan).
+  const mainProduct = (q) => String(q.row.produk ?? "").split(/\s+\+\s+/)[0].trim().toLowerCase();
+  const lastPosted = rows
+    .filter((r) => r.status.toLowerCase() === "terposting" && r.produk)
+    .sort((a, b) => String(a.jadwal).localeCompare(String(b.jadwal)))
+    .at(-1);
+  let prevProduct = lastPosted ? mainProduct({ row: lastPosted }) : "";
+  const nowMin = new Date();
+  nowMin.setMinutes(nowMin.getMinutes() + 10);
   const updates = [];
   const appended = [];
-  for (const key of [...dates].sort()) {
-    const oldRows = openByDate.get(key) ?? [];
-    const fresh = newByDate.get(key) ?? [];
-    const times = spreadTimes(oldRows.length + fresh.length, key);
-    oldRows.forEach((r, i) => {
-      updates.push({
-        rowNumber: r._rowNumber,
-        fields: {
-          jadwal: `${key} ${times[i]}`,
-          status: ["", "cadangan"].includes(r.status.toLowerCase()) ? readiness(r, { canMakeCaption: canMakeCaption() }) : r.status,
-          catatan: cleanNote(r.catatan),
-        },
-      });
-    });
-    fresh.forEach((row, i) => appended.push({ ...row, jadwal: `${key} ${times[oldRows.length + i]}` }));
-    console.log(
-      `${key}: ${times.length} video → ${times[0]} s/d ${times.at(-1)}` +
-        (fresh.length ? ` (${fresh.length} baru)` : ""),
-    );
+  const perDay = new Map();
+  const day = new Date(today);
+  while (queue.length) {
+    const key = dateKey(day);
+    const usedProducts = new Set();
+    for (const slot of SLOTS) {
+      if (!queue.length) break;
+      const at = new Date(day);
+      at.setHours(Math.floor(slot / 60), slot % 60, 0, 0);
+      if (at < nowMin) continue;
+      const ok = (q) => !mainProduct(q) || (!usedProducts.has(mainProduct(q)) && mainProduct(q) !== prevProduct);
+      let idx = queue.slice(0, 10).findIndex(ok);
+      if (idx < 0) idx = queue.slice(0, 10).findIndex((q) => mainProduct(q) !== prevProduct);
+      if (idx < 0) idx = 0;
+      const [q] = queue.splice(idx, 1);
+      if (mainProduct(q)) usedProducts.add(mainProduct(q));
+      prevProduct = mainProduct(q);
+      const jadwal = `${key} ${hhmm(slot)}`;
+      perDay.set(key, (perDay.get(key) ?? 0) + 1);
+      if (q.fresh) {
+        appended.push({ ...q.row, jadwal });
+        continue;
+      }
+      const r = q.row;
+      const fields = {};
+      if (r.jadwal !== jadwal) fields.jadwal = jadwal;
+      if (["", "cadangan"].includes(r.status.toLowerCase())) fields.status = readiness(r, { canMakeCaption: canMakeCaption() });
+      if (cleanNote(r.catatan) !== r.catatan) fields.catatan = cleanNote(r.catatan);
+      if (Object.keys(fields).length) updates.push({ rowNumber: r._rowNumber, fields });
+    }
+    day.setDate(day.getDate() + 1);
   }
+  for (const [key, n] of perDay) console.log(`${key}: ${n} video`);
 
   await updateRows(header, updates);
   await appendRows(header, appended);
-  console.log(`\n✅ ${appended.length} video baru ditambahkan, ${updates.length} jadwal lama disusun ulang.`);
+  console.log(`\n✅ ${appended.length} video baru ditambahkan, ${updates.length} jadwal lama diperbarui.`);
   if (appended.length) {
     console.log("Isi kolom produk, keunggulan, dan link_affiliate. Video tanpa data itu tidak akan diposting.");
+  }
+
+  // Samakan Drive dengan jadwal: ganti nama sesuai produk, pindah ke folder tanggal jadwal,
+  // video yang sudah terposting ke "Sudah Diupload/<tanggal>"
+  if (!process.argv.includes("--tanpa-drive")) {
+    try {
+      const res = await tidyDrive({ run: true });
+      console.log(
+        res.changed
+          ? `📁 Drive: ${res.changed} video diganti nama / dipindah ke folder sesuai jadwal.`
+          : "📁 Drive: semua video sudah di folder yang sesuai.",
+      );
+    } catch (err) {
+      console.log(`⚠ Drive tidak bisa dirapikan: ${err.message}`);
+    }
   }
 }
 

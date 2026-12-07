@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { config, requireConfig } from "./config.js";
 import { readQueue, updateRow, updateRows, downloadVideo, readCatalog, productKey } from "./google.js";
-import { isOpenStatus, readiness, canMakeCaption, SIAP } from "./status.js";
+import { isOpenStatus, readiness, canMakeCaption, isShopeeUpload, SIAP } from "./status.js";
+import { resolveRow, buildComment } from "./products.js";
 import { generateCaption } from "./caption.js";
 import { publishVideo, commentOnVideo } from "./facebook.js";
 
@@ -76,10 +77,7 @@ async function processRow(header, row) {
     await updateRow(header, row._rowNumber, done);
 
     // 4. Komentar pertama berisi link
-    const comment = config.fb.commentTemplate
-      .replaceAll("{link}", row.link_affiliate)
-      .replaceAll("{produk}", row.produk)
-      .replaceAll("{brand}", row.brand ?? "");
+    const comment = buildComment(config.fb.commentTemplate, row._items);
     try {
       await commentOnVideo(videoId, comment);
       log(`  komentar link affiliate terpasang`);
@@ -116,17 +114,20 @@ async function main() {
     log(`⚠ tab katalog tidak bisa dibaca: ${err.message}`);
     return null;
   });
+  // Satu video bisa berisi beberapa produk ("A + B"): setiap produk dapat link-nya sendiri.
   for (const row of rows) {
-    const c = catalog?.map.get(productKey(row.produk));
-    if (!c) continue;
-    if (c.validasi?.startsWith("❌")) row._blocked = c.validasi;
-    if (!row.link_affiliate && c.link_affiliate) row.link_affiliate = c.link_affiliate;
-    if (!row.brand && c.brand) row.brand = c.brand;
+    if (!row.video || !isOpenStatus(row.status)) continue;
+    const res = resolveRow(row, catalog);
+    row._items = res.items;
+    row._blocked = res.blocked;
+    row.link_affiliate = res.items.length && !res.missing.length ? res.items.map((it) => it.link).join("\n") : "";
+    if (res.brand) row.brand = res.brand;
   }
 
-  // Perbarui kolom status: "siap" kalau data lengkap, "belum lengkap (...)" kalau ada yang kurang
+  // Perbarui kolom status: "siap" kalau data lengkap, "belum lengkap" kalau ada yang kurang
   const statusUpdates = [];
   const due = [];
+  const manual = []; // cara_upload = shopee: kamu upload sendiri dari aplikasi Shopee
   for (const row of rows) {
     if (!row.video || !isOpenStatus(row.status)) continue;
     const st = readiness(row, { blocked: row._blocked, canMakeCaption: canMakeCaption() });
@@ -138,12 +139,20 @@ async function main() {
       continue;
     }
     if (jadwal && jadwal > now) continue;
+    if (isShopeeUpload(row)) {
+      manual.push(row);
+      continue;
+    }
     due.push(row);
   }
 
   if (statusUpdates.length && !DRY_RUN) {
     await updateRows(header, statusUpdates);
     log(`Status diperbarui di ${statusUpdates.length} baris`);
+  }
+
+  if (manual.length) {
+    log(`📱 ${manual.length} video menunggu kamu upload lewat aplikasi Shopee: baris ${manual.map((r) => r._rowNumber).join(", ")}`);
   }
 
   if (!due.length) {
@@ -153,15 +162,26 @@ async function main() {
   log(`${due.length} video siap, akan diproses maksimal ${LIMIT}.`);
 
   for (const row of due.slice(0, LIMIT)) {
+    // Cek ulang status tepat sebelum upload, supaya dua proses tidak memposting video yang sama
+    if (!DRY_RUN) {
+      const fresh = (await readQueue()).rows.find((r) => r._rowNumber === row._rowNumber);
+      if (!fresh || !isOpenStatus(fresh.status)) {
+        log(`Baris ${row._rowNumber}: sudah diproses proses lain (${fresh?.status}), dilewati`);
+        continue;
+      }
+    }
     try {
       await processRow(header, row);
     } catch (err) {
-      log(`✖ Baris ${row._rowNumber} gagal: ${err.message}`);
+      // Koneksi putus SEBELUM video tayang: kembalikan ke "siap" supaya dicoba lagi di putaran berikutnya (maks 3x)
+      const prev = Number(row.catatan.match(/percobaan (\d+)\/3/)?.[1] ?? 0);
+      const retry = err.beforePublish && prev < 3;
+      log(`✖ Baris ${row._rowNumber} gagal: ${err.message}${retry ? ` (akan dicoba lagi, percobaan ${prev + 1}/3)` : ""}`);
       if (!DRY_RUN) {
-        await updateRow(header, row._rowNumber, {
-          status: "gagal",
-          catatan: `${nowStamp()}: ${err.message}`.slice(0, 500),
-        }).catch(() => {});
+        await updateRow(header, row._rowNumber, retry
+          ? { status: "siap", catatan: `${nowStamp()}: koneksi ke Facebook bermasalah, dicoba lagi otomatis (percobaan ${prev + 1}/3)` }
+          : { status: "gagal", catatan: `${nowStamp()}: ${err.message}`.slice(0, 500) },
+        ).catch(() => {});
       }
     }
   }
