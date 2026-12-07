@@ -9,11 +9,13 @@
 //
 // Setelah jadwal disusun, video di Drive diganti nama sesuai produk dan dipindah ke folder
 // tanggal jadwalnya; video yang sudah terposting ke "Sudah Diupload/<tanggal posting>".
+// Terakhir, baris di Sheet diurutkan berdasarkan jadwal (paling awal di atas).
 import { config, requireConfig } from "./config.js";
 import { readQueue, appendRows, clearRow, updateRows, listFolder, extractDriveId } from "./google.js";
 import { isOpenStatus, readiness, canMakeCaption } from "./status.js";
 import { detectShopeeUploads } from "./shopee-upload.js";
 import { tidyDrive } from "./drive-tidy.js";
+import { urutkanJadwal } from "./rapikan.js";
 
 const INCLUDE_PAST = process.argv.includes("--semua");
 const SLOTS = config.schedule.slots;
@@ -166,6 +168,14 @@ async function main() {
   console.log(`\n✅ ${appended.length} video baru ditambahkan, ${updates.length} jadwal lama diperbarui.`);
   if (appended.length) {
     console.log("Isi kolom produk, keunggulan, dan link_affiliate. Video tanpa data itu tidak akan diposting.");
+  }
+
+  // Urutkan baris Sheet berdasarkan jadwal, supaya antrian selalu urut dari atas ke bawah
+  try {
+    await urutkanJadwal();
+    console.log("↕ Baris Sheet diurutkan berdasarkan jadwal.");
+  } catch (err) {
+    console.log(`⚠ Sheet tidak bisa diurutkan: ${err.message}`);
   }
 
   // Samakan Drive dengan jadwal: ganti nama sesuai produk, pindah ke folder tanggal jadwal,

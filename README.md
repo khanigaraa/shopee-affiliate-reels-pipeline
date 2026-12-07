@@ -35,7 +35,7 @@ Built for a real Indonesian affiliate creator who publishes 7–15 videos a day.
 - **Drive → Sheet sync.** Scans daily folders (`1 Des`, `2 Des`, ...) and adds every new video to a Google Sheet queue. The sync is idempotent, so it never adds the same video twice.
 - **Slot scheduler.** Unposted videos queue into fixed daily slots (default 5/day: `07:00, 12:00, 16:30, 19:30, 21:30` WIB, at least 2 h apart so a new Page is not flagged as spam). Missed slots roll forward, and the same product is never scheduled twice in a row or twice in one day.
 - **Two publishing modes per video (`cara_upload`).** `otomatis`: Reels published through the official Graph API (resumable upload → publish → wait for processing). `shopee` (default): the creator uploads from the Shopee app, and the tool finds the new Reel on the Page (by caption prefix, or by resolving the Shopee link in its description to the catalog item ID) and marks the row posted.
-- **Drive housekeeping.** After every sync, videos are renamed to their product name (`Parfum BSP For Him 5.mov`), moved to the date folder of their current slot, and posted videos are filed under `Sudah Diupload/<date>`. Videos not in the Sheet are never touched.
+- **Drive housekeeping.** After every sync, videos are renamed to their product name (`Parfum BSP For Him 5.mov`), moved to the date folder of their current slot, and posted videos are filed under `Sudah Diupload/<date>`. Videos not in the Sheet are never touched. Existing file numbers are kept, so names stay stable when rows move. The Sheet itself is re-sorted by schedule after every sync.
 - **Phone-friendly Sheet.** Status/upload-mode dropdowns, row colours per status (posted, due today, incomplete, paused, failed), compact rows, frozen date/status columns and a collapsible stats group.
 - **Affiliate link as the first comment**, not in the caption, to avoid the reach penalty on posts with outbound links.
 - **Local speech-to-text.** Whisper runs on-device via Transformers.js + ffmpeg, with no Python and no paid API. It writes a timestamped transcript (`[0:03] ...`) used to identify products and write captions in the creator's own words.
@@ -96,7 +96,7 @@ A second tab, **Produk**, is the product catalog (`produk`, `brand`, `link_affil
 ```bash
 npm run cek          # check Google, Facebook and Claude connections
 npm run token        # exchange a long-lived user token for a Page token and save it to .env
-npm run sync         # add new Drive videos, reschedule into daily slots, tidy Drive names/folders
+npm run sync         # add new Drive videos, reschedule into daily slots, sort the Sheet, tidy Drive
 npm run katalog      # register products in the Produk tab, fill brands, list missing affiliate links
 npm run bantuan      # print the daily workflow and all commands (Indonesian)
 npm run transkrip    # transcribe video audio with local Whisper

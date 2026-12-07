@@ -101,21 +101,43 @@ export async function tidyDrive({ run = false, log = console.log } = {}) {
     try { if (r.video) rowById.set(extractDriveId(r.video), r); } catch {}
   }
 
-  // Nama baru: urut nomor baris, nama produk sama -> diberi nomor
-  const used = new Map();
+  // Nama baru: nama produk sama -> diberi nomor. Video yang namanya sudah "Produk" / "Produk 3"
+  // tetap memakai nomornya (supaya tidak berganti nama tiap urutan baris berubah);
+  // sisanya dapat nomor kosong terkecil, urut nomor baris.
+  const used = new Map(); // nama produk (huruf kecil) -> Set nomor terpakai
   const plan = [];
   const unmatched = [];
   const sorted = videos
     .map((v) => ({ v, r: rowById.get(v.id) }))
     .sort((a, b) => (a.r?._rowNumber ?? 1e9) - (b.r?._rowNumber ?? 1e9));
+  const numberOf = new Map(); // id video -> nomor
+  const taken = (key) => used.get(key) ?? used.set(key, new Set()).get(key);
+  for (const { v, r } of sorted) {
+    if (!r?.produk) continue;
+    const base = cleanName(r.produk);
+    const stem = v.name.slice(0, v.name.length - path.extname(v.name).length);
+    const rest = stem.toLowerCase().startsWith(base.toLowerCase()) ? stem.slice(base.length) : null;
+    const cur = rest === "" ? 1 : /^ \d+$/.test(rest ?? "") ? Number(rest.trim()) : 0;
+    if (!cur) continue;
+    const set = taken(base.toLowerCase());
+    if (cur >= 1 && !set.has(cur)) {
+      set.add(cur);
+      numberOf.set(v.id, cur);
+    }
+  }
   for (const { v, r } of sorted) {
     if (!r || !r.produk) {
       unmatched.push({ ...v, reason: !r ? "tidak ada di Sheet" : `baris ${r._rowNumber} belum ada nama produk` });
       continue;
     }
     const base = cleanName(r.produk);
-    const n = (used.get(base.toLowerCase()) ?? 0) + 1;
-    used.set(base.toLowerCase(), n);
+    let n = numberOf.get(v.id);
+    if (!n) {
+      const set = taken(base.toLowerCase());
+      n = 1;
+      while (set.has(n)) n++;
+      set.add(n);
+    }
     const ext = (path.extname(v.name) || ".mp4").toLowerCase();
     const newName = `${base}${n > 1 ? ` ${n}` : ""}${ext}`;
 

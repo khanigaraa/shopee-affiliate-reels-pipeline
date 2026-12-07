@@ -189,8 +189,35 @@ export async function susunKolom() {
   return cur;
 }
 
+/** Urutkan semua baris antrian berdasarkan jadwal (paling awal di atas). Baris tanpa jadwal di bawah. */
+export async function urutkanJadwal() {
+  const api = sheetsApi();
+  const spreadsheetId = config.google.sheetId;
+  const { header } = await readQueue();
+  const jd = header.indexOf("jadwal");
+  if (jd < 0) return;
+  const meta = await api.spreadsheets.get({ spreadsheetId, fields: "sheets(properties(sheetId,title,gridProperties))" });
+  const sheet = meta.data.sheets.find((s) => s.properties.title === config.google.sheetTab);
+  const { sheetId, gridProperties } = sheet.properties;
+  await api.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      requests: [{
+        sortRange: {
+          range: { sheetId, startRowIndex: 1, endRowIndex: gridProperties.rowCount, startColumnIndex: 0, endColumnIndex: gridProperties.columnCount },
+          sortSpecs: [{ dimensionIndex: jd, sortOrder: "ASCENDING" }],
+        },
+      }],
+    },
+  });
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   requireConfig([["SHEET_ID", config.google.sheetId]]);
+  if (process.argv.includes("--urutkan")) {
+    await urutkanJadwal();
+    console.log("✅ Baris diurutkan berdasarkan jadwal.");
+  }
   if (process.argv.includes("--susun-kolom")) {
     const cur = await susunKolom();
     console.log(`✅ Urutan kolom: ${cur.join(", ")}`);

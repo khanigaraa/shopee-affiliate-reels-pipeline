@@ -90,6 +90,7 @@ Perintah ini memasukkan setiap video baru (dari folder hari ini dan seterusnya) 
 - Untuk hari ini, slot yang sudah lewat tidak dipakai.
 - Dalam satu hari, produk yang sama diusahakan tidak muncul dua kali.
 - Setelah jadwal disusun, `npm run sync` juga merapikan Drive: video diganti nama sesuai produk (`Parfum BSP For Him 5.mov`), dipindah ke folder tanggal jadwalnya, dan video yang sudah terposting dipindah ke `Sudah Diupload/<tanggal posting>`. Video yang tidak ada di Sheet tidak disentuh. Lewati langkah ini dengan `npm run sync -- --tanpa-drive`. Untuk melihat rencananya saja tanpa mengubah apa pun: `node scripts/rapikan-drive.mjs`.
+- `npm run sync` juga mengurutkan baris Sheet berdasarkan jadwal (paling awal di atas), jadi nomor baris bisa bergeser setelah sync. Mengurutkan manual: `node src/rapikan.js --urutkan`.
 - Setiap `npm run sync` menyusun ulang antrian. Video yang slotnya terlewat (belum kamu upload) pindah ke slot kosong berikutnya, dan video sesudahnya ikut bergeser. Jadwal yang kamu ubah manual juga ikut tertimpa.
 
 Setelah sync, kamu tinggal mengisi **produk** dan **keunggulan**, lalu jalankan `npm run katalog` (lihat di bawah). Video yang datanya belum lengkap tidak akan diposting. Perintah ini aman dijalankan berulang kali, karena video yang sudah ada di Sheet tidak akan ditambahkan dua kali.
