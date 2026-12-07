@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="FB Reels Affiliate Autoposter logo">
+  <defs>
+    <linearGradient id="reel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F8BFF"/>
+      <stop offset="1" stop-color="#1A5CF0"/>
+    </linearGradient>
+    <linearGradient id="tag" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8A3D"/>
+      <stop offset="1" stop-color="#EE4D2D"/>
+    </linearGradient>
+  </defs>
+  <rect width="160" height="160" rx="36" fill="#111318"/>
+  <!-- Reel: rounded frame with a play triangle -->
+  <rect x="30" y="34" width="78" height="92" rx="16" fill="none" stroke="url(#reel)" stroke-width="8"/>
+  <path d="M58 62 L86 80 L58 98 Z" fill="url(#reel)" stroke="url(#reel)" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Price tag: the affiliate link -->
+  <g transform="translate(96 88) rotate(-30)">
+    <path d="M0 6 Q0 0 6 0 H30 L44 16 L30 32 H6 Q0 32 0 26 Z" fill="url(#tag)"/>
+    <circle cx="32" cy="16" r="4.5" fill="#111318"/>
+  </g>
+  <!-- Clock tick: scheduled -->
+  <circle cx="122" cy="40" r="5" fill="#FFFFFF"/>
+</svg>

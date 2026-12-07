@@ -1,4 +1,26 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="FB Reels Affiliate Autoposter logo" width="120" height="120">
+
 # FB Reels Affiliate Autoposter
+
+**Turn a Google Drive folder of product videos into a scheduled Facebook Reels queue with Shopee affiliate links, captions and stats, all managed from one Google Sheet.**
+
+[Features](#features) · [How it works](#how-it-works) · [Commands](#commands) · [Quick start](#quick-start) · [Panduan (ID)](docs/PANDUAN.md)
+
+![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522-5FA04E?logo=nodedotjs&logoColor=white)
+![Google Sheets](https://img.shields.io/badge/Google-Sheets%20%2B%20Drive%20API-34A853?logo=googlesheets&logoColor=white)
+![Facebook](https://img.shields.io/badge/Facebook-Graph%20API%20Reels-0866FF?logo=facebook&logoColor=white)
+![Whisper](https://img.shields.io/badge/Whisper-local%20transcription-FFD21E?logo=huggingface&logoColor=black)
+![Claude](https://img.shields.io/badge/Claude-captions%20%28optional%29-D97757?logo=claude&logoColor=white)
+
+![Scheduler](https://img.shields.io/badge/scheduler-Windows%20Task%20Scheduler-0078D4)
+![Status](https://img.shields.io/badge/status-in%20daily%20use-brightgreen)
+![License](https://img.shields.io/badge/license-MIT-yellow)
+
+</div>
+
+---
 
 Automated pipeline that turns a Google Drive folder of short product-review videos into a scheduled **Facebook Reels** queue with product data, captions and **Shopee affiliate links**, then pulls the performance stats back into Google Sheets. Videos are either published by the tool through the Graph API, or uploaded by hand from the Shopee app (native product tag) and detected on the Page automatically.
 
